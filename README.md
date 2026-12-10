@@ -56,7 +56,7 @@ file differs from it.
 
 | Release | Tag | Contents |
 |---|---|---|
-| Web simulator 1.0.0 | `web-simulator-1.0.0` | `web-simulator/` (71 files plus SHA256SUMS) |
+| Web simulator 1.0.0 | `web-simulator-1.0.0` | `web-simulator/` (73 files plus SHA256SUMS) |
 
 This is a separate build from the engine in the apps; the app tags above are unchanged.
 

@@ -235,6 +235,7 @@ test('palettes: every id has a source row, the ten are off', () => {
   for (const n of ['rgi_15_gp', 'retro2_16_gp', 'departure_gp', 'rainbowsherbet_gp', 'gr65_hult_gp', 'gr64_hult_gp', 'ib_jul01_gp', 'ib15_gp', 'lava_gp', 'fierce_ice_gp']) assert.ok(!cpp.includes(`${n}[]`), n);
   assert.equal(readFileSync('public/wled/licenses/palettes.tsv', 'utf8'), readFileSync('tools/sim-engine/palettes.tsv', 'utf8'));
   assert.equal(readFileSync('public/wled/licenses/NOTICE.txt', 'utf8'), readFileSync('tools/sim-engine/NOTICE', 'utf8'));
+  assert.equal(readFileSync('public/wled/licenses/GPL-2.0.txt', 'utf8'), readFileSync('tools/sim-engine/GPL-2.0.txt', 'utf8'));
 });
 test('flash meter: three flashes a second is fine, four is not', () => {
   const run = (hz, frac = 1, lvl = 255) => { const m = new FlashMeter(40, 1); for (let f = 0; f < 200; f++) { const on = Math.floor((f * 23 * hz * 2) / 1000) % 2 === 0; m.push(new Uint32Array(40).map((_, i) => (on && i < 40 * frac ? lvl * 0x10101 : 0))); } return m.worst; };

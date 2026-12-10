@@ -82,7 +82,7 @@ Nevit Dilmen, via cpt-city: GNU GPL as published on cpt-city (no version given; 
   Yelmag (id 42): http://seaviewsensing.com/pub/cpt-city/nd/basic/BlacK_Red_Magenta_Yellow.c3g
   Yelblu (id 43): http://seaviewsensing.com/pub/cpt-city/nd/basic/Blue_Cyan_Yellow.c3g
 
-GMT, the Generic Mapping Tools (Wessel and Smith), via cpt-city: GNU GPL 2 as published on cpt-city (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html)
+GMT, the Generic Mapping Tools (Wessel and Smith), via cpt-city: GNU GPL 2 as published on cpt-city (full text: GPL-2.0.txt next to this file, https://www.gnu.org/licenses/old-licenses/gpl-2.0.html)
   Drywet (id 30): http://seaviewsensing.com/pub/cpt-city/gmt/GMT_drywet.c3g
 
 GRID-Arendal: credit to the designer and a link

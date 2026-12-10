@@ -15,7 +15,7 @@ const { licence: t, meta } = simCopy('en')!;
     {t.p.map((x) => <p>{x}</p>)}
     <p>{t.source}: <a class="text-cyan-400 underline" href={SOURCE_URL} data-source>{SOURCE_REPO}</a>, {t.tag} <code>{SOURCE_TAG}</code></p>
     <p>{t.files}: <code>effects.wasm</code> SHA-256 <code>{WASM_SHA256}</code></p>
-    <ul class="list-disc pl-6"><li><a class="text-cyan-400 underline" href="/wled/licenses/LICENSE.txt">{t.text}</a></li><li><a class="text-cyan-400 underline" href="/wled/licenses/NOTICE.txt">{t.notice}</a></li><li><a class="text-cyan-400 underline" href="/wled/licenses/palettes.tsv">{t.palettes}</a></li></ul>
+    <ul class="list-disc pl-6"><li><a class="text-cyan-400 underline" href="/wled/licenses/LICENSE.txt">{t.text}</a></li><li><a class="text-cyan-400 underline" href="/wled/licenses/NOTICE.txt">{t.notice}</a></li><li><a class="text-cyan-400 underline" href="/wled/licenses/GPL-2.0.txt">{t.gpl2}</a></li><li><a class="text-cyan-400 underline" href="/wled/licenses/palettes.tsv">{t.palettes}</a></li></ul>
     <h2 class="text-xl font-bold text-white pt-2">{t.credits.title}</h2>
     <p>{t.credits.intro} <a class="text-cyan-400 underline" href="/wled/licenses/NOTICE.txt">{t.notice}</a></p>
     <ul class="list-disc pl-6">{t.credits.items.map((x) => <li>{x}</li>)}</ul>
