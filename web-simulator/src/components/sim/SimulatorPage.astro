@@ -1,0 +1,336 @@
+---
+// Browser simulator for LED looks. Texts: src/lib/sim/copy.<lang>.mjs. Everything that plays is in
+// src/scripts/sim/. The page text, the effect list and the FAQ are plain HTML and work without JavaScript.
+import Layout from '../../layouts/Layout.astro';
+import LangSwitch from '../LangSwitch.astro';
+import Footer from '../Footer.astro';
+import data from '../../sim/engine/effects.json';
+import wasmUrl from '../../sim/engine/effects.wasm?url';
+import { parseEffect } from '../../scripts/sim/codec.js';
+import { simCopy } from '../../lib/sim/copy-index.mjs';
+import { SIM_DRAFT, SOURCE_URL } from '../../lib/sim/release.mjs';
+import { LANG_TAG, localizePath } from '../../lib/i18n/index.mjs';
+
+const { lang = 'en' } = Astro.props;
+const { meta, ui, body } = simCopy(lang)!;
+const l = (p: string) => localizePath(p, lang);
+const SITE = 'https://meowscript.com';
+const URL_ = `${SITE}${l('/wled/simulator/')}`;
+const OG_IMAGE = `${SITE}/images/wled-sim/og-wled-simulator-1200x630.jpg`;
+const effects = (data.effects as [number, string][]).map(parseEffect);
+const list = [...effects].sort((a, b) => a.name.localeCompare(b.name));
+const clientJson = JSON.stringify({ wasm: wasmUrl, palettes: data.palettes, effects: data.effects, flash: data.flash, off: data.off, ui, links: { simulator: l('/wled/simulator/'), embed: '/wled/embed/', card: l('/wled/card/') } }).replace(/</g, '\\u003c');
+const jsonLd = JSON.stringify([
+  { '@context': 'https://schema.org', '@type': 'WebApplication', '@id': `${URL_}#app`, name: meta.toolName ?? meta.h1, alternateName: meta.h1 !== (meta.toolName ?? meta.h1) ? meta.h1 : undefined, url: URL_, image: OG_IMAGE, description: meta.description, applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any', browserRequirements: 'JavaScript and WebAssembly', isAccessibleForFree: true, inLanguage: LANG_TAG[lang], license: 'https://eupl.eu/1.2/en/', featureList: meta.schemaFeatures, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, publisher: { '@type': 'Organization', '@id': `${SITE}/#org`, name: 'MeowScript LLC', url: `${SITE}/` } },
+  { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: meta.home, item: `${SITE}/` }, { '@type': 'ListItem', position: 2, name: meta.crumb, item: URL_ }] },
+  { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: body.faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
+]);
+---
+
+<Layout lang={lang} title={meta.title} description={meta.description} jsonLd={jsonLd} noindex={SIM_DRAFT} ogImage={OG_IMAGE} ogImageAlt={meta.ogAlt} alternates={[{ hreflang: 'en', href: `${SITE}/wled/simulator/` }, { hreflang: 'x-default', href: `${SITE}/wled/simulator/` }]} metaCsp>
+  <main class="sim">
+    <nav class="top" aria-label={meta.home}>
+      <a class="logo" href={l('/')}><img src="/images/meowscript-mark.svg" alt="" aria-hidden="true" width="38" height="28" /><span class="text-gradient">MeowScript</span></a>
+      <a class="wm" href={l('/apps/wled-max/')}>WLED Max</a><a href={l('/guides/')}>Guides</a><LangSwitch lang={lang} available={['en']} fallback="/" />
+    </nav>
+
+    <header class="hd">
+      <div class="hd-t">
+        <h1>{meta.h1}</h1>
+        <p class="lead">{meta.lead}</p>
+        <p class="na" data-not-affiliated>{meta.notAffiliated}</p>
+      </div>
+      <noscript><p class="flashnote" role="note"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 2 20h20L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /><path d="M12 10v4.5M12 17.2v.3" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg><span><strong>{ui.flashTitle}.</strong> {ui.flashTextShort}</span></p></noscript>
+    </header>
+
+    <div class="work">
+      <div class="stage" id="stage">
+        <div class="halo" aria-hidden="true"></div>
+        <div class="screen">
+          <canvas id="led" role="img" aria-label={ui.canvas}></canvas>
+          <div id="warn" class="warn" role="alertdialog" aria-labelledby="warn-t" aria-describedby="warn-d" hidden><strong id="warn-t">{ui.flashTitle}</strong><p id="warn-d"><span class="long">{ui.flashText}</span><span class="short">{ui.flashTextShort}</span></p><div class="bar"><button type="button" class="b p" id="warn-play">{ui.flashPlay}</button><button type="button" class="b" id="warn-still">{ui.flashStill}</button></div></div>
+          <p id="status" class="status" role="status">{ui.loading}</p>
+        </div>
+        <div class="transport">
+          <button type="button" id="play" class="b" disabled>{ui.pause}</button>
+          <button type="button" id="again" class="b" disabled>{ui.restart}</button>
+          <button type="button" id="rnd" class="b" disabled>{ui.surprise}</button>
+        </div>
+        <p class="now" aria-hidden="true"><span id="now-fx"></span><span id="now-pal"></span></p>
+        <p id="note" class="small" aria-live="polite"></p>
+        <noscript><p class="small">{ui.noscript}</p></noscript>
+      </div>
+
+      <form id="ctl" class="ctl" autocomplete="off" aria-label={ui.effect}>
+        <div class="grp">
+          <div class="f" id="segbox" hidden><label for="segsel">{ui.segment}</label><select id="segsel"></select></div>
+          <div class="f"><label for="find">{ui.find}</label><input id="find" type="search" /></div>
+          <div class="f"><label for="fx">{ui.effect}</label><select id="fx"></select></div>
+          <div class="f"><label for="pal">{ui.palette}</label><select id="pal">{data.palettes.map((p: string, i: number) => <option value={i} disabled={data.off.includes(i)}>{data.off.includes(i) ? `${p} (${ui.paletteOff})` : p}</option>)}</select><div id="swatch" class="swatch" aria-hidden="true"></div></div>
+        </div>
+        <div class="grp">
+          <fieldset class="f cols"><legend>{ui.colors}</legend>
+            <div class="sw3">{[ui.color1, ui.color2, ui.color3].map((t, i) => <label><input type="color" id={`col${i}`} value={['#ffa000', '#000000', '#000000'][i]} /><span>{t}</span></label>)}</div>
+          </fieldset>
+          {(['sx', 'ix'] as const).map((k, i) => <div class="f" data-slider={k}><label for={k}>{[ui.speed, ui.intensity][i]}</label><input type="range" id={k} min="0" max="255" value="128" /></div>)}
+        </div>
+        <div class="grp">
+          <fieldset class="f"><legend>{ui.shape}</legend>
+            <div class="seg"><label><input type="radio" name="shape" value="strip" checked /><span>{ui.strip}</span></label><label><input type="radio" name="shape" value="matrix" /><span>{ui.matrix}</span></label></div>
+            <div class="sizes"><label data-for="strip">{ui.leds}<input type="number" id="n" min="1" max="600" value="60" inputmode="numeric" /></label><label data-for="matrix" hidden>{ui.width}<input type="number" id="w" min="1" max="32" value="16" inputmode="numeric" /></label><label data-for="matrix" hidden>{ui.height}<input type="number" id="h" min="2" max="32" value="16" inputmode="numeric" /></label></div>
+          </fieldset>
+        </div>
+        <details class="grp"><summary>{ui.more}</summary>
+          <div class="f"><label for="bri">{ui.brightness}</label><input type="range" id="bri" min="1" max="255" value="255" /></div>
+          {(['c1', 'c2', 'c3'] as const).map((k, i) => <div class="f" data-slider={k}><label for={k}>{[ui.custom1, ui.custom2, ui.custom3][i]}</label><input type="range" id={k} min="0" max={k === 'c3' ? 31 : 255} value={k === 'c3' ? 16 : 128} /></div>)}
+          {(['o1', 'o2', 'o3'] as const).map((k, i) => <label class="chk" data-slider={k}><input type="checkbox" id={k} /><span>{[ui.option1, ui.option2, ui.option3][i]}</span></label>)}
+        </details>
+      </form>
+
+      <section class="share" aria-labelledby="h-share"><h2 id="h-share">{ui.share}</h2>
+        <div class="bar"><button type="button" class="b p" id="cl" disabled><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>{ui.copyLink}</button><button type="button" class="b" id="cj" disabled>{ui.copyJson}</button><button type="button" class="b" id="qr" disabled>{ui.qrShow}</button><a class="b" id="card" href={l('/wled/card/')}>{ui.cardLink}</a></div>
+        <p id="msg" class="small" role="status"></p>
+        <label class="chk small" id="cjyes-l" hidden><input type="checkbox" id="cjyes" /><span>{ui.realLight}</span></label>
+        <p id="cjmsg" class="small" role="status"></p>
+        <textarea id="out" rows="3" readonly hidden aria-label={ui.share}></textarea>
+        <figure id="qrbox" hidden></figure>
+      </section>
+
+      <div class="more" id="more">
+        <div class="tabs" role="tablist" aria-label={ui.share} hidden>
+          <button type="button" role="tab" id="t-pre" aria-controls="p-pre" data-tab="pre">{ui.presetsTitle}</button><button type="button" role="tab" id="t-send" aria-controls="p-send" data-tab="send">{ui.sendTitle}</button><button type="button" role="tab" id="t-emb" aria-controls="p-emb" data-tab="emb">{ui.embedTitle}</button>
+        </div>
+
+        <section class="panel" id="p-pre" aria-labelledby="h-pre"><h2 id="h-pre">{ui.presetsTitle}</h2>
+          <div class="pcols"><p>{ui.presetsText}</p>
+            <div><div class="bar"><label class="b p file">{ui.presetsButton}<input type="file" id="file" accept=".json,application/json" /></label><span class="small">{ui.presetsDrop}</span></div>
+            <p id="premsg" class="small" role="status"></p></div>
+          </div>
+          <ul id="prelist" class="pre"></ul>
+        </section>
+
+        <section class="panel" id="p-send" aria-labelledby="h-send"><h2 id="h-send">{ui.sendTitle}</h2>
+          <div class="pcols"><div><p>{ui.sendText}</p><p class="small">{ui.sendWhy}</p></div>
+            <div><div class="f"><label for="ip">{ui.sendLabel}</label><input id="ip" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder={ui.sendPh} /></div>
+            <label class="chk small" id="sendyes-l" hidden><input type="checkbox" id="sendyes" /><span>{ui.realLight}</span></label>
+            <div class="bar"><button type="button" class="b p" id="send" disabled data-no-track>{ui.sendOpen}</button><button type="button" class="b" id="sendcopy" disabled>{ui.sendCopy}</button></div>
+            <p id="sendmsg" class="small" role="status"></p></div>
+          </div>
+        </section>
+
+        <section class="panel" id="p-emb" aria-labelledby="h-emb"><h2 id="h-emb">{ui.embedTitle}</h2>
+          <div class="pcols"><p>{ui.embedText}</p>
+            <div><label class="chk"><input type="checkbox" id="credit" /><span>{ui.embedCredit}</span></label>
+            <textarea id="emb" rows="4" readonly aria-label={ui.embedTitle}></textarea><div class="bar"><button type="button" class="b" id="embcopy" disabled>{ui.embedCopy}</button></div></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+
+    <div class="info">
+      <section><h2>{body.how.title}</h2><ol class="steps">{body.how.items.map((t) => <li>{t}</li>)}</ol></section>
+      <section><h2>{body.diff.title}</h2><ul class="dots">{body.diff.items.map((t) => <li>{t}</li>)}</ul></section>
+    </div>
+
+    <section class="fxs" aria-labelledby="h-fx"><h2 id="h-fx">{body.list.title}</h2><p>{body.list.text.replace('{n}', String(effects.length))}</p>
+      <div class="fxtools" hidden>
+        <input type="search" id="fxq" aria-label={ui.find} placeholder={ui.find} />
+        <div class="fxf" role="group" aria-label={ui.effect}>
+          {([['b', ui.groupBoth], ['m', ui.groupMatrix], ['s', ui.groupSound]] as const).map(([k, t]) => <button type="button" class="chip" data-f={k} aria-pressed="false">{t}</button>)}
+        </div>
+      </div>
+      <ul class="fxl" id="fxl">{list.map((e) => <li data-m={e.only2D ? '1' : undefined} data-s={e.sound ? '1' : undefined}><button type="button" data-fx={e.id}><span class="id">{e.id}</span> <span class="nm">{e.name}</span>{e.only2D && <em> {body.list.matrix}</em>}{e.sound && <em> {body.list.sound}</em>}</button></li>)}</ul>
+      <p id="fxnone" class="small" hidden>{ui.noMatch}</p>
+    </section>
+
+    <section class="faq"><h2>{body.faqTitle}</h2><div class="qa">{body.faqs.map((f) => <div><h3>{f.q}</h3><p>{f.a}</p></div>)}</div></section>
+    <div class="info end">
+      <section><h2>{body.links.title}</h2><ul class="dots">{body.links.items.map(([h, t]) => <li><a href={l(h)}>{t}</a></li>)}</ul></section>
+      <section><h2>{body.credit.title}</h2><p>{body.credit.text} <a href={SOURCE_URL} data-source>{body.credit.link}</a>. <a href={l('/wled/licenses/')}>{body.credit.notice}</a>. <a href="/legal/tools/">{body.credit.terms}</a>. <a href="/legal/safety/">{body.credit.safety}</a>.</p></section>
+    </div>
+  </main>
+  <Footer lang={lang} available={['en']} fallback="/" />
+  <script type="application/json" id="simdata" set:html={clientJson} />
+  <script>import '../../scripts/sim/app.js';</script>
+</Layout>
+
+<style is:global>
+  /* The site is dark only (Layout: body #0a0a0b). The stage is the one loud thing on the page: the light
+     it shows spills around it (--glow, set from the picture by app.js). Everything else stays quiet. */
+  .sim {
+    --ink: #f4f4f5; --text: #d4d6dc; --mute: #a1a8b4; --line: rgb(255 255 255 / .09); --line2: rgb(255 255 255 / .16);
+    --panel: #111115; --field: #0c0c10; --acc: #22d3ee; --acc-ink: #67e8f9; --pri: #0e7490; --pri-hi: #155e75; --amber: #f5b544;
+    --glow: 255 122 0; --glow-a: .28;
+    max-width: 1280px; margin: 0 auto; padding: 0 1rem 4rem; color: var(--text);
+  }
+  .sim [hidden], .sim .f[hidden] { display: none !important; }
+
+  /* Site navigation, same as the other tool pages */
+  .sim .top { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; align-items: center; padding: 1.1rem 0 .75rem; }
+  .sim .top .logo { margin-right: auto; display: inline-flex; align-items: center; gap: .5rem; font-size: 1.25rem; font-weight: 700; }
+  .sim .top .logo img { height: 1.75rem; width: auto; }
+  .sim .top a { min-height: 44px; display: inline-flex; align-items: center; color: #d1d5db; } .sim .top a:not(.logo):hover { color: #fff; }
+  @media (max-width: 480px) { .sim .top { gap: .25rem 1rem; } .sim .top .logo { font-size: 1.1rem; } .sim .top .logo img { height: 1.5rem; } }
+  @media (max-width: 400px) { .sim .top .wm { display: none; } }
+
+  /* Heading: title and lead on the left, the flashing light warning beside it, always before the stage */
+  .sim .hd { display: grid; gap: 1rem 2.5rem; padding: 1.25rem 0 1.75rem; align-items: end; }
+  @media (min-width: 960px) { .sim .hd { grid-template-columns: minmax(0, 1fr) 380px; gap: 1rem 1.5rem; } }
+  .sim h1 { font-size: clamp(1.8rem, 4.4vw, 3.35rem); font-weight: 800; line-height: 1.04; letter-spacing: -.025em; margin: 0 0 .9rem; color: #fff; text-wrap: balance; }
+  .sim .lead { font-size: clamp(1.05rem, 1.6vw, 1.2rem); line-height: 1.55; color: var(--text); max-width: 40rem; margin: 0; }
+  .sim .na { font-size: .875rem; color: var(--mute); margin: .7rem 0 0; }
+  .sim .flashnote { display: flex; gap: .7rem; align-items: flex-start; margin: 0; padding: .85rem 1rem; border-radius: 14px; font-size: .875rem; line-height: 1.5; color: #f3e3c4; background: rgb(245 181 68 / .08); border: 1px solid rgb(245 181 68 / .35); }
+  .sim .flashnote svg { flex: none; color: var(--amber); margin-top: .1rem; }
+
+  /* Work area: stage and share on the left, the control panel on the right. On phones the stage sticks
+     to the top and the controls follow right under it. */
+  .sim .work { display: grid; gap: 1rem; grid-template-areas: 'stage' 'ctl' 'share' 'more'; }
+  @media (min-width: 960px) { .sim .work { grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto auto 1fr; grid-template-areas: 'stage ctl' 'share ctl' 'more ctl'; gap: 1.25rem 1.5rem; align-items: start; } }
+  .sim .stage { grid-area: stage; position: relative; z-index: 20; min-width: 0; }
+  @media (max-width: 639px) { .sim .hd { padding: .5rem 0 1.25rem; } .sim .lead { font-size: 1rem; } .sim .flashnote { font-size: .8125rem; padding: .7rem .85rem; } }
+  /* Sticky only on screens tall enough for it: the stage (canvas, buttons, padding) stays under about 45 %
+     of the screen height, so the controls below always have room. Short screens (phones held sideways)
+     scroll the stage away like everything else. */
+  @media (max-width: 959px) { .sim .stage { margin: 0 -1rem; padding: .5rem 1rem .25rem; background: #0a0a0b; box-shadow: 0 12px 16px -12px #0a0a0b; } }
+  @media (max-width: 959px) and (min-height: 560px) { .sim .stage { position: sticky; top: 0; } }
+  .sim .screen {
+    position: relative; border-radius: 22px; overflow: hidden; background: #050507;
+    box-shadow: 0 0 0 1px var(--line), 0 1px 0 0 rgb(255 255 255 / .06) inset;
+  }
+  /* The light around the stage: one blurred layer of its own. Only its color and opacity change. */
+  .sim .halo { position: absolute; z-index: -1; left: 8%; right: 8%; top: 12%; bottom: 22%; border-radius: 40%; pointer-events: none;
+    background-color: rgb(var(--glow)); opacity: var(--glow-a); filter: blur(56px); transform: translateZ(0); transition: background-color .3s linear, opacity .3s linear; }
+  @media (max-width: 959px) { .sim .halo { opacity: calc(var(--glow-a) * .6); filter: blur(36px); } }
+  .sim canvas { display: block; width: 100%; --h: 190px; height: var(--h); }
+  .sim[data-shape='matrix'] canvas { --h: min(74vw, 320px); }
+  @media (min-width: 640px) { .sim canvas { --h: 260px; } .sim[data-shape='matrix'] canvas { --h: min(70vw, 460px); } }
+  @media (min-width: 960px) { .sim canvas { --h: 320px; } .sim[data-shape='matrix'] canvas { --h: min(62vh, 600px, 52vw); } }
+  @media (max-width: 959px) { .sim canvas, .sim[data-shape='matrix'] canvas { height: min(var(--h), calc(45vh - 5rem)); height: min(var(--h), calc(45svh - 5rem)); } }
+  @media (max-width: 639px) and (min-height: 560px) { .sim canvas { height: 180px; } .sim[data-shape='matrix'] canvas { height: min(84vw, calc(45vh - 6.25rem)); height: min(84vw, calc(45svh - 6.25rem)); } }
+  @media (max-width: 959px) and (max-height: 559px) { .sim canvas, .sim[data-shape='matrix'] canvas { height: min(var(--h), 62vh); height: min(var(--h), 62svh); } }
+  /* Stage parts: picture, buttons, the name of the effect, notes. Phones put the buttons on top and the
+     name under the picture, so it stays in sight while the stage sticks. */
+  .sim .stage { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'screen screen' 'transport now' 'note note'; }
+  .sim .screen { grid-area: screen; } .sim .transport { grid-area: transport; } .sim .now { grid-area: now; } .sim #note, .sim .stage > noscript { grid-column: 1 / -1; }
+  .sim .now { margin: .75rem 0 0; min-width: 0; display: flex; gap: .6rem; align-items: baseline; justify-content: flex-end; font-size: .8rem; color: var(--mute); white-space: nowrap; overflow: hidden; padding-left: .75rem; align-self: center; }
+  .sim .now span:first-child { color: #fff; font-weight: 600; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; }
+  .sim .now span:last-child { flex: none; }
+  /* The flashing light warning: covers the whole picture, opaque, until it is answered once. */
+  .sim .warn { position: absolute; inset: 0; z-index: 2; background: #0a0a0b; border: 1px solid #f59e0b; border-radius: 22px; padding: 1rem 1.2rem; overflow: auto; font-size: .9rem; display: flex; flex-direction: column; justify-content: center; } .sim .warn[hidden] { display: none; } .sim .warn p { margin: .3rem 0; color: #e5e7eb; max-width: 44rem; } .sim .warn strong { color: #fff; }
+  .sim .warn .short { display: none; }
+  @media (max-width: 639px) { .sim .warn { padding: .6rem .8rem; font-size: .85rem; justify-content: flex-start; } .sim .warn .long { display: none; } .sim .warn .short { display: inline; } .sim .warn p { margin: .15rem 0 .45rem; line-height: 1.35; } .sim .warn .bar { margin-top: .2rem; } }
+  .sim.wait .halo { opacity: 0; transition: none; }
+  .sim .status { position: absolute; inset: 45% 0 auto; text-align: center; color: var(--mute); pointer-events: none; margin: 0; } .sim .status:empty { display: none; }
+  .sim .transport { display: flex; gap: .5rem; margin-top: .75rem; align-items: center; }
+  .sim .transport .b { flex: 1 1 0; justify-content: center; padding: 0 .6rem; }
+  /* Phones: the buttons go above the picture, so the site's round chat button in the corner of the screen
+     lands on the picture at first load, not on a button. */
+  @media (max-width: 639px) {
+    .sim .stage { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'transport' 'screen' 'now' 'note'; }
+    .sim .transport { margin: 0 0 .6rem; }
+    .sim .now { justify-content: flex-start; padding: 0 .25rem; margin: .45rem 0 .1rem; }
+  }
+  @media (max-width: 400px) { .sim .transport .b { padding: 0 .35rem; font-size: .875rem; white-space: nowrap; } }
+  @media (min-width: 640px) { .sim .transport .b { flex: 0 0 auto; padding: 0 1.1rem; } }
+  .sim #note:empty { display: none; }
+
+  /* Buttons and fields */
+  .sim .bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .7rem; }
+  .sim .b { min-height: 44px; padding: 0 1rem; border-radius: 12px; border: 1px solid var(--line2); background: rgb(255 255 255 / .04); color: #fff; display: inline-flex; gap: .5rem; align-items: center; cursor: pointer; font-size: .95rem; font-weight: 500; text-decoration: none; transition: background-color .15s, border-color .15s; }
+  .sim .b:hover:not(:disabled):not([aria-disabled='true']) { background: rgb(255 255 255 / .09); border-color: rgb(255 255 255 / .26); }
+  .sim .b.p { background: var(--pri); border-color: var(--pri); } .sim .b.p:hover:not(:disabled):not([aria-disabled='true']) { background: var(--pri-hi); border-color: var(--pri-hi); }
+  .sim .b:disabled, .sim .b[aria-disabled='true'] { opacity: .5; cursor: not-allowed; }
+  .sim .b:focus-visible, .sim input:focus-visible, .sim select:focus-visible, .sim summary:focus-visible, .sim textarea:focus-visible, .sim a:focus-visible, .sim button:focus-visible, .sim .file:focus-within { outline: 2px solid var(--acc-ink); outline-offset: 2px; }
+  .sim label, .sim legend { font-size: .875rem; color: var(--text); }
+  .sim select, .sim input[type='text'], .sim input[type='search'], .sim input[type='number'], .sim textarea { width: 100%; min-height: 44px; border-radius: 12px; border: 1px solid var(--line2); background: var(--field); color: #fff; padding: .4rem .75rem; font-size: 16px; }
+  .sim select:hover, .sim input[type='text']:hover, .sim input[type='search']:hover, .sim input[type='number']:hover { border-color: rgb(255 255 255 / .26); }
+  .sim textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.5; color: #cbd5e1; resize: vertical; }
+  .sim ::placeholder { color: #7d8492; }
+  .sim .small { font-size: .875rem; color: var(--mute); margin: .5rem 0; line-height: 1.5; }
+
+  /* Control panel */
+  .sim .ctl { grid-area: ctl; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: .35rem 1.15rem; min-width: 0; }
+  .sim .grp { display: grid; gap: .85rem; padding: 1rem 0; border-top: 1px solid var(--line); } .sim .grp:first-child { border-top: 0; }
+  .sim .f { display: grid; gap: .35rem; border: 0; padding: 0; margin: 0; min-width: 0; }
+  .sim .f > label, .sim legend { font-weight: 500; }
+  .sim input[type='range'] { width: 100%; height: 28px; accent-color: var(--acc); margin: 0; }
+  .sim .cols { display: block; } .sim .cols legend { margin-bottom: .35rem; padding: 0; } .sim .sw3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+  .sim .cols label { display: grid; gap: .25rem; } .sim .cols span { font-size: .8rem; color: var(--mute); }
+  .sim input[type='color'] { width: 100%; height: 40px; padding: 3px; border-radius: 12px; border: 1px solid var(--line2); background: var(--field); cursor: pointer; }
+  .sim input[type='color']::-webkit-color-swatch-wrapper { padding: 0; } .sim input[type='color']::-webkit-color-swatch { border: 0; border-radius: 9px; } .sim input[type='color']::-moz-color-swatch { border: 0; border-radius: 9px; }
+  .sim .swatch { height: 8px; border-radius: 4px; background: #222; margin-top: .15rem; }
+  .sim .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; margin: .1rem 0 .75rem; border-radius: 13px; background: var(--field); border: 1px solid var(--line2); }
+  .sim .seg label { position: relative; } .sim .seg input { position: absolute; opacity: 0; inset: 0; }
+  .sim .seg span { display: flex; min-height: 40px; align-items: center; justify-content: center; border-radius: 10px; cursor: pointer; color: var(--text); font-weight: 500; }
+  .sim .seg input:checked + span { background: #164e63; color: #fff; box-shadow: 0 0 0 1px var(--acc) inset; }
+  .sim .seg input:focus-visible + span { outline: 2px solid var(--acc-ink); outline-offset: 2px; }
+  .sim .sizes { display: flex; gap: .5rem; } .sim .sizes label { flex: 1; display: grid; gap: .35rem; font-weight: 500; }
+  .sim .chk { display: flex; align-items: center; gap: .6rem; min-height: 44px; } .sim .chk input { width: 20px; height: 20px; accent-color: var(--acc); flex: none; }
+  .sim summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; color: #fff; font-weight: 500; list-style: none; margin: -.6rem 0; }
+  .sim summary::-webkit-details-marker { display: none; }
+  .sim summary::after { content: ''; width: 8px; height: 8px; border: solid var(--mute); border-width: 0 2px 2px 0; transform: rotate(45deg); margin-right: .3rem; transition: transform .2s; }
+  .sim details[open] summary { margin-bottom: .2rem; } .sim details[open] summary::after { transform: rotate(-135deg); }
+  .sim details.grp:not([open]) { gap: 0; }
+
+  /* Share: first class, right under the stage */
+  .sim .share { grid-area: share; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 1.1rem 1.2rem; min-width: 0; }
+  .sim .share h2 { font-size: 1.05rem; margin: 0; }
+  .sim .share #cl { font-weight: 600; padding: 0 1.25rem; }
+  .sim .share .small:empty { display: none; }
+  .sim #out { margin-top: .6rem; }
+  .sim #qrbox { margin: .9rem 0 0; } .sim #qrbox svg { width: 184px; height: 184px; background: #fff; border-radius: 14px; display: block; }
+
+  /* Presets, your light and embed: tabs once the script runs, plain sections without it */
+  .sim .more { grid-area: more; min-width: 0; margin-top: 1rem; container-type: inline-size; }
+  .sim .tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+  .sim .tabs::-webkit-scrollbar { display: none; }
+  .sim .tabs button { flex: none; min-height: 48px; padding: 0 1rem; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--mute); font-size: .95rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .sim .tabs button:hover { color: #fff; } .sim .tabs button[aria-selected='true'] { color: #fff; border-bottom-color: var(--acc); }
+  .sim .tabs button:focus-visible { outline-offset: -2px; border-radius: 8px 8px 0 0; }
+  @container (max-width: 720px) { .sim .tabs { flex-wrap: wrap; gap: .4rem; border-bottom: 0; } .sim .tabs button { min-height: 44px; border: 1px solid var(--line2); border-radius: 999px; margin: 0; padding: 0 .95rem; font-size: .9rem; white-space: normal; text-align: left; } .sim .tabs button[aria-selected='true'] { background: #164e63; border-color: var(--acc); } .sim .tabs button:focus-visible { border-radius: 999px; outline-offset: 2px; } }
+  .sim .panel { padding: 1.4rem 0 .5rem; } .sim .panel + .panel { border-top: 1px solid var(--line); }
+  .sim .more.tabbed .panel + .panel { border-top: 0; }
+  .sim .more.tabbed .panel > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .sim .pcols { display: grid; gap: .5rem 2.5rem; } .sim .pcols > p, .sim .pcols > div > p:first-child { margin-top: 0; }
+  @container (min-width: 640px) { .sim .pcols { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); } .sim .pcols > div > .bar:first-child { margin-top: 0; } }
+  .sim .panel .f { margin-bottom: .2rem; }
+  .sim .file { position: relative; } .sim .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+  .sim .pre { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .5rem; margin: .5rem 0 0; padding: 0; list-style: none; } .sim .pre .b { width: 100%; justify-content: flex-start; text-align: left; overflow-wrap: anywhere; } .sim .pre .b[aria-pressed='true'] { border-color: var(--acc); background: #164e63; }
+  .sim.drop #p-pre { outline: 2px dashed var(--acc); outline-offset: 6px; border-radius: 12px; }
+
+  /* Reading parts */
+  .sim section > h2, .sim .info h2 { font-size: 1.35rem; font-weight: 700; margin: 0 0 .75rem; color: #fff; letter-spacing: -.01em; }
+  .sim h3 { font-weight: 600; margin: 0 0 .35rem; color: #fff; font-size: 1rem; }
+  .sim p, .sim li { line-height: 1.6; }
+  .sim section a:not(.b) { color: var(--acc-ink); text-decoration: underline; text-underline-offset: 2px; }
+  .sim .info { display: grid; gap: 2rem 3rem; margin-top: 3.5rem; padding-top: 2.5rem; border-top: 1px solid var(--line); }
+  @media (min-width: 860px) { .sim .info { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); } }
+  .sim .steps { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; gap: .8rem; }
+  .sim .steps li { counter-increment: s; display: grid; grid-template-columns: 1.9rem 1fr; gap: .5rem; }
+  .sim .steps li::before { content: counter(s); width: 1.6rem; height: 1.6rem; border-radius: 50%; display: grid; place-items: center; font-size: .8rem; font-weight: 700; color: #fff; background: rgb(255 255 255 / .08); margin-top: .05rem; }
+  .sim .dots { list-style: disc; padding-left: 1.2rem; margin: 0; display: grid; gap: .45rem; } .sim .dots li::marker { color: var(--mute); }
+
+  /* All effects: a list of chips, filtered by the script, plain HTML for everyone */
+  .sim .fxs { margin-top: 3.5rem; padding-top: 2.5rem; border-top: 1px solid var(--line); }
+  .sim .fxs > p { margin: 0 0 1rem; }
+  .sim .fxtools { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-bottom: 1rem; }
+  .sim .fxtools input { flex: 1 1 14rem; max-width: 22rem; }
+  .sim .fxf { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .sim .chip { min-height: 44px; padding: 0 .95rem; border-radius: 999px; border: 1px solid var(--line2); background: none; color: var(--text); font-size: .9rem; cursor: pointer; }
+  .sim .chip:hover { border-color: rgb(255 255 255 / .3); color: #fff; }
+  .sim .chip[aria-pressed='true'] { background: #164e63; border-color: var(--acc); color: #fff; }
+  .sim .fxl { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+  .sim .fxl button { display: inline-flex; align-items: baseline; gap: .35rem; min-height: 36px; padding: .35rem .75rem; border-radius: 10px; border: 1px solid var(--line); background: rgb(255 255 255 / .03); color: #e5e7eb; font-size: .875rem; cursor: pointer; text-align: left; }
+  .sim .fxl button:hover { border-color: rgb(255 255 255 / .28); background: rgb(255 255 255 / .07); }
+  .sim .fxl button[aria-pressed='true'] { border-color: var(--acc); background: rgb(34 211 238 / .12); }
+  .sim .fxl .id { color: var(--mute); font-size: .78rem; font-variant-numeric: tabular-nums; }
+  .sim .fxl em { font-style: normal; font-size: .72rem; color: var(--mute); padding: .05rem .4rem; border-radius: 6px; background: rgb(255 255 255 / .06); }
+
+  .sim .faq { margin-top: 3.5rem; padding-top: 2.5rem; border-top: 1px solid var(--line); }
+  .sim .qa { display: grid; gap: 1.5rem 3rem; } @media (min-width: 860px) { .sim .qa { grid-template-columns: 1fr 1fr; } }
+  .sim .qa p { margin: 0; }
+  .sim .info.end { margin-top: 3rem; }
+
+  @media (prefers-reduced-motion: reduce) { .sim .screen, .sim .b, .sim summary::after { transition: none; } }
+</style>

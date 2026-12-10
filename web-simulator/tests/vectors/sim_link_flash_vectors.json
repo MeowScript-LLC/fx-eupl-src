@@ -1,0 +1,257 @@
+{
+ "readme": "One-part look (fx, sx, ix), whether the light's effect list (/json/eff) was read -> needsWarning, which is always true for a received look (every shared look asks before it is shown or tried). onFlashList: the flash list and fastSpeed rules alone.",
+ "flash": [
+  {
+   "fx": 0,
+   "sx": 255,
+   "ix": 255,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": false,
+   "note": "Solid never by speed"
+  },
+  {
+   "fx": 0,
+   "sx": 0,
+   "ix": 0,
+   "effectsRead": false,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "effect list unread: fail closed"
+  },
+  {
+   "fx": 1,
+   "sx": 0,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Blink is on the flash list"
+  },
+  {
+   "fx": 23,
+   "sx": 0,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Strobe"
+  },
+  {
+   "fx": 9,
+   "sx": 199,
+   "ix": 255,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": false,
+   "note": "Rainbow below 200"
+  },
+  {
+   "fx": 9,
+   "sx": 200,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "any effect at 200"
+  },
+  {
+   "fx": 5,
+   "sx": 127,
+   "ix": 255,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Random Colors below 128"
+  },
+  {
+   "fx": 5,
+   "sx": 128,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Random Colors at 128"
+  },
+  {
+   "fx": 7,
+   "sx": 128,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Dynamic"
+  },
+  {
+   "fx": 12,
+   "sx": 128,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Fade"
+  },
+  {
+   "fx": 13,
+   "sx": 128,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Theater"
+  },
+  {
+   "fx": 14,
+   "sx": 128,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Theater Rainbow"
+  },
+  {
+   "fx": 16,
+   "sx": 128,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Saw"
+  },
+  {
+   "fx": 19,
+   "sx": 128,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Dissolve Rnd"
+  },
+  {
+   "fx": 28,
+   "sx": 128,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Chase"
+  },
+  {
+   "fx": 28,
+   "sx": 127,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": false,
+   "note": "Chase below 128"
+  },
+  {
+   "fx": 29,
+   "sx": 128,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Chase Random"
+  },
+  {
+   "fx": 30,
+   "sx": 128,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Chase Rainbow"
+  },
+  {
+   "fx": 34,
+   "sx": 128,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Colorful"
+  },
+  {
+   "fx": 37,
+   "sx": 128,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Chase 2"
+  },
+  {
+   "fx": 45,
+   "sx": 128,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Fire Flicker"
+  },
+  {
+   "fx": 54,
+   "sx": 128,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Chase 3"
+  },
+  {
+   "fx": 78,
+   "sx": 128,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Railway"
+  },
+  {
+   "fx": 78,
+   "sx": 255,
+   "ix": 255,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Railway at max"
+  },
+  {
+   "fx": 82,
+   "sx": 128,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "Halloween Eyes"
+  },
+  {
+   "fx": 116,
+   "sx": 255,
+   "ix": 255,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "TV Simulator"
+  },
+  {
+   "fx": 116,
+   "sx": 100,
+   "ix": 255,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": false,
+   "note": "TV Simulator slow"
+  },
+  {
+   "fx": 142,
+   "sx": 0,
+   "ix": 0,
+   "effectsRead": true,
+   "needsWarning": true,
+   "onFlashList": true,
+   "note": "unknown effect number asks"
+  }
+ ]
+}

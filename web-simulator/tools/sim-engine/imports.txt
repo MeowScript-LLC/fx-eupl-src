@@ -1,0 +1,12 @@
+js_sin
+js_cos
+js_tan
+js_exp
+js_log
+js_log2
+js_log10
+js_pow
+js_atan2
+js_acos
+js_asin
+js_fmod

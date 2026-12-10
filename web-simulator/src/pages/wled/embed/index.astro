@@ -1,0 +1,34 @@
+---
+// /wled/embed/#v=1&... : the player for other websites and for the demo on the product page (?demo=1).
+// No site chrome, no statistics, nothing stored. Never indexed.
+import data from '../../../sim/engine/effects.json';
+import wasmUrl from '../../../sim/engine/effects.wasm?url';
+import { simCopy } from '../../../lib/sim/copy-index.mjs';
+import { SOURCE_URL } from '../../../lib/sim/release.mjs';
+const { meta, embed } = simCopy('en')!;
+const json = JSON.stringify({ wasm: wasmUrl, effects: data.effects, flash: data.flash, t: embed }).replace(/</g, '\\u003c');
+---
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta name="robots" content="noindex, nofollow" /><title>{meta.embedTitle}</title>
+<style is:inline>
+html,body{margin:0;height:100%;background:#050507;color:#d1d5db;font:14px/1.35 system-ui,sans-serif}
+body{display:flex;flex-direction:column}canvas{flex:1;min-height:0;width:100%;display:block}
+.bar{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:0 10px}.bar a,.bar button{color:#d1d5db;min-height:32px;display:inline-flex;align-items:center;font-size:13px}.bar button{background:none;border:1px solid #3a3a44;border-radius:8px;padding:0 10px;cursor:pointer}
+.bar a:last-child{margin-left:auto;color:#a1a8b4;font-size:12px}:focus-visible{outline:2px solid #67e8f9;outline-offset:2px}.bar :focus-visible{outline-offset:-2px}
+#warn{position:absolute;inset:0;z-index:2;overflow:auto;background:#050507;border:1px solid #f59e0b;padding:8px 12px;box-sizing:border-box}#warn p{margin:2px 0 6px}#warn button{min-height:36px;padding:0 14px;margin-right:8px;border-radius:8px;border:1px solid #3a3a44;background:#17171c;color:#fff}
+#demo{padding:8px 10px;display:grid;gap:8px}#demo div{display:flex;flex-wrap:wrap;gap:8px}#demo button{min-height:44px;border-radius:12px;border:1px solid #3a3a44;background:#17171c;color:#fff;padding:0 14px;font-size:15px;cursor:pointer}#demo button[aria-pressed=true]{border-color:#22d3ee;background:#164e63}#demo .c{width:44px;padding:0;border-radius:50%}#demo .c[aria-pressed=true]{outline:3px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+#still{position:absolute;inset:auto 0 0;display:flex;justify-content:center;padding:8px}#still a{min-height:36px;display:inline-flex;align-items:center;padding:0 14px;border-radius:8px;border:1px solid #3a3a44;background:#17171c;color:#fff;text-decoration:none}@media (max-height:159px){#still{inset:0;align-items:center}}
+#wd .short{display:none}#warn{display:flex;flex-direction:column}@media (max-height:159px){#warn{padding:4px 8px}#warn .wb{order:-1;margin-bottom:2px}#warn button{min-height:30px;padding:0 10px}#warn p{margin:0}}@media (max-height:70px){#warn{font-size:12px}#warn button{min-height:26px}}@media (max-width:639px),(max-height:159px){#wd .long{display:none}#wd .short{display:inline}}
+.na{margin:0;padding:0 10px 6px;font-size:11px;color:#a1a8b4}
+@media (max-width:420px),(max-height:150px){.bar{gap:0 10px}.bar a,.bar button{min-height:24px;font-size:12px}.bar a:last-child{font-size:11px}.na{font-size:10px;padding-bottom:3px}}
+</style></head><body>
+<canvas id="led" role="img" aria-label={meta.embedTitle}></canvas>
+<div id="warn" role="alertdialog" aria-labelledby="wt" aria-describedby="wd" hidden><strong id="wt">{embed.flashTitle}</strong><p id="wd"><span class="long">{embed.flashText}</span><span class="short">{embed.flashTextShort}</span></p><div class="wb"><button id="wp" type="button">{embed.flashPlay}</button><button id="ws" type="button">{embed.flashStill}</button></div></div>
+<div id="still" hidden><a id="stillopen" href="/wled/simulator/" target="_blank" rel="noopener">{embed.openSim}</a></div>
+<div id="demo" hidden><div id="looks" role="group" aria-label={embed.looks}></div><div id="cols" role="group" aria-label={embed.color}></div></div>
+<div class="bar"><button id="play" type="button">{embed.pause}</button><a id="open" href="/wled/simulator/" target="_blank" rel="noopener">{embed.open}</a><a href="/wled/licenses/" target="_blank" rel="noopener">{embed.license}</a><a href={SOURCE_URL} target="_blank" rel="noopener" data-source>{embed.source}</a></div>
+<p class="na">{embed.notAffiliated}</p>
+<script type="application/json" id="d" set:html={json} />
+<script>import '../../../scripts/sim/embed.js';</script>
+</body></html>

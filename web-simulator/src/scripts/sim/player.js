@@ -1,0 +1,508 @@
+/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.0 */
+// Draws a look on a canvas. One engine instance per segment.
+import { compile, Segment, FRAME_MS } from '../../sim/engine/engine.js';
+import { FlashMeter, LIMIT, FIELD, view } from './flash.js';
+import { encode, onFlashList, parsePresets, fitSegments } from './codec.js';
+
+let modulePromise = null;
+/** Downloads and prepares the effects once for the page. */
+export const loadEffects = (url) => (modulePromise ??= compile(url).catch((e) => { modulePromise = null; throw e; }));
+
+/** Where each pixel of a segment goes on the light (index list; -1 = not shown). */
+export function layout(g, W, H, matrix) {
+  if (!matrix) {
+    const start = g.start, stop = g.stop || W, len = Math.max(0, stop - start);
+    const group = g.grp + g.spc;
+    let v = Math.ceil(len / group);
+    if (g.mi) v = Math.ceil(v / 2);
+    const map = [];
+    for (let i = 0; i < v; i++) {
+      const to = [];
+      for (let j = 0; j < g.grp; j++) {
+        let x = i * group + j;
+        const half = g.mi ? Math.ceil(len / 2) : len;
+        if (x >= half) continue;
+        if (g.rev) x = half - 1 - x;
+        for (const y of g.mi ? [x, len - 1 - x] : [x]) if (y >= 0 && y < len) to.push(start + ((y + g.of) % len));
+      }
+      map.push(to);
+    }
+    return { w: Math.max(1, v), h: 1, map };
+  }
+  const x0 = g.start, x1 = g.stop || W, y0 = g.startY, y1 = g.stopY || H;
+  const sw = Math.max(1, x1 - x0), sh = Math.max(1, y1 - y0);
+  let vw = g.tp ? sh : sw, vh = g.tp ? sw : sh;
+  if (g.mi) vw = Math.ceil(vw / 2);
+  if (g.mY) vh = Math.ceil(vh / 2);
+  const map = [];
+  for (let y = 0; y < vh; y++) for (let x = 0; x < vw; x++) {
+    const to = [];
+    const fullW = g.tp ? sh : sw, fullH = g.tp ? sw : sh;
+    const xs = [g.rev ? vw - 1 - x : x], ys = [g.rY ? vh - 1 - y : y];
+    if (g.mi) xs.push(fullW - 1 - xs[0]);
+    if (g.mY) ys.push(fullH - 1 - ys[0]);
+    for (const yy of ys) for (const xx of xs) {
+      const [px, py] = g.tp ? [yy, xx] : [xx, yy];
+      if (px < sw && py < sh) to.push((y0 + py) * W + x0 + px);
+    }
+    map.push(to);
+  }
+  return { w: vw, h: vh, map };
+}
+
+/** Engine instances and layouts for a state. Reuses instances from `old` where the effect and size match. */
+export function build(module, effects, st, old = [], onerror = () => {}, seed = 1) {
+  const matrix = st.shape === 'matrix';
+  const W = matrix ? st.w : st.n, H = matrix ? st.h : 1;
+  const parts = st.segs.map((g, i) => {
+    const lay = layout(g, W, H, matrix);
+    const meta = effects.get(g.fx)?.meta ?? {};
+    const p = old[i];
+    let seg = null;
+    try {
+      if (p?.seg && p.seg.fx === g.fx && p.seg.w === lay.w && p.seg.h === lay.h && p.m12 === g.m12) { seg = p.seg; seg.apply(g, meta); }
+      else if (g.on) seg = new Segment(module, lay.w, lay.h, g, meta, seed + i);
+    } catch (e) { onerror(e); }
+    return { g, lay, seg, meta, m12: g.m12 };
+  });
+  return { parts, W, H, matrix, bri: st.bri };
+}
+
+/** What the light shows, as RGBA bytes. `scale` dims the whole picture (fading in). `white`: the white LED
+ *  (1: an RGBW strip shows the look's white, 0: an RGB strip drops it, 2 and 3: RGBW auto white makes its
+ *  own white from max(R, G, B) or min(R, G, B) instead). */
+export function compose(parts, b, bri, scale = 1, white = 1) {
+  for (let i = 0; i < b.length; i += 4) { b[i] = b[i + 1] = b[i + 2] = 0; b[i + 3] = 255; }
+  for (const { g, lay, seg } of parts) {
+    if (!seg || !g.on) continue;
+    const px = seg.pixels(), k = (g.bri / 255) * (0.35 + 0.65 * (bri / 255)) * scale;
+    for (let i = 0; i < lay.map.length; i++) {
+      const c = px[i], w = c >>> 24;
+      for (const t of lay.map[i]) {
+        const o = t * 4;
+        if (o >= b.length) continue;
+        const r = (c >> 16) & 255, gr = (c >> 8) & 255, bl = c & 255;
+        const ww = white === 1 ? w : white === 2 ? Math.max(r, gr, bl) : white === 3 ? Math.min(r, gr, bl) : 0;
+        b[o] = (r + ww) * k; b[o + 1] = (gr + ww) * k; b[o + 2] = (bl + ww) * k;
+      }
+    }
+  }
+}
+
+/** Plays a state for `seconds` on fresh instances, off screen, and returns the worst flash count.
+ *  `drawn`: how the light is drawn (flash.js view()), else the biggest drawing on a computer. */
+export function probe(module, effects, st, seconds = 6, seed = 1, drawn = null, white = 1) {
+  const r = build(module, effects, st, [], () => {}, seed);
+  const buf = new Uint8ClampedArray(r.W * r.H * 4), m = new FlashMeter(r.W, r.H, drawn);
+  const frames = Math.round((seconds * 1000) / FRAME_MS);
+  try {
+    for (let f = 0; f < frames; f++) {
+      for (const p of r.parts) p.seg?.tick(FRAME_MS);
+      compose(r.parts, buf, r.bri, 1, white);
+      if (m.push(buf) > LIMIT) break;
+    }
+  } catch { return 99; }
+  return m.worst;
+}
+
+/** The test run before a look goes to a real light. A real light can be shorter or
+ *  longer than the preview, a matrix of another size, a matrix showing a strip look in any of its 1D layouts
+ *  (m12, which the light link cannot set), and it can show the white channel, drop it, or make its own white
+ *  (RGBW auto white Max or Brighter). The look runs in every one of these, with LEDs the size the preview
+ *  draws them, and the worst count is the result. */
+export const SEND_LENGTHS = [...Array.from({ length: 32 }, (_, i) => i + 1), 48, 64, 96, 150, 300, 600, 1024];
+export const SEND_MATRICES = [[4, 4], [6, 6], [8, 8], [16, 8], [8, 16], [32, 8], [16, 16], [32, 16], [32, 32]];
+export const SEND_STRIP_ON_MATRIX = [[8, 8], [10, 10], [12, 12], [16, 16], [32, 8], [8, 32], [32, 32]];
+export const WHITE_MODES = [1, 0, 2, 3]; // shown, dropped, max(R, G, B), min(R, G, B)
+export function sendRuns(st) {
+  const runs = [[st, null]];
+  const copy = (over) => fitSegments({ ...structuredClone(st), ...over }, true);
+  if (st.shape !== 'matrix') {
+    const v = view(st.n, 1);
+    for (const n of SEND_LENGTHS) runs.push([copy({ n }), { cols: n, rows: 1, px: v.px, py: v.py, cell: v.cell }]);
+    for (const [w, h] of SEND_STRIP_ON_MATRIX) for (let m12 = 0; m12 <= 4; m12++) {
+      const m = copy({ shape: 'matrix', w, h, segs: st.segs.map((g) => ({ ...g, startY: 0, stopY: 0, m12 })) });
+      runs.push([m, null]);
+    }
+  } else {
+    const p = 600 / Math.max(st.w, st.h);
+    for (const [w, h] of SEND_MATRICES) runs.push([copy({ w, h }), { cols: w, rows: h, px: p, py: p, cell: p * p }]);
+  }
+  return runs;
+}
+export function probeSend(module, effects, st, seconds = 6, seed = 1) {
+  let worst = 0;
+  for (const [s, drawn] of sendRuns(st)) for (const white of WHITE_MODES) {
+    worst = Math.max(worst, probe(module, effects, s, seconds, seed, drawn, white));
+    if (worst > LIMIT) return worst;
+  }
+  return worst;
+}
+
+/** Runs probe() in a worker, so a long test run never holds up the page. Falls back to running it here
+ *  when a worker cannot start. A test run that does not answer counts as flashing. */
+export class Judge {
+  constructor(module, effects, effectData) {
+    this.module = module; this.effects = effects; this.effectData = effectData; this.n = 0; this.wait = new Map();
+    this.#start();
+  }
+  #start() {
+    try {
+      this.w = new Worker(new URL('./probe-worker.js', import.meta.url), { type: 'module' });
+      this.w.onmessage = ({ data }) => { this.wait.get(data.id)?.(data); this.wait.delete(data.id); };
+      this.w.onerror = () => this.#fail();
+      this.w.postMessage({ module: this.module, effects: this.effectData });
+    } catch { this.w = null; }
+  }
+  #fail() { this.w = null; for (const done of this.wait.values()) done({ failed: true, worst: 99, result: { presets: [], error: 'shape' } }); this.wait.clear(); }
+  /** Stops whatever the worker is running (a stale job) and starts a fresh one; waiting calls get no answer. */
+  cancel() { if (!this.w || !this.wait.size) return; this.w.terminate(); this.#fail(); this.#start(); }
+  #ask(msg, ms) {
+    const id = ++this.n;
+    return new Promise((done) => {
+      const t = setTimeout(() => {
+        // Out of time: the worker may be stuck on it, so it is replaced; everything waiting gets an answer.
+        this.wait.delete(id); this.w?.terminate(); this.#fail(); this.#start(); done(null);
+      }, ms);
+      this.wait.set(id, (v) => { clearTimeout(t); done(v); });
+      this.w.postMessage({ ...msg, id });
+    });
+  }
+  /** Worst flash count of a look in a six second test run. */
+  async measure(st, seconds = 6, seed = 1) {
+    if (!this.w) return probe(this.module, this.effects, st, seconds, seed);
+    return (await this.#ask({ st, seconds, seed }, 15000))?.worst ?? 99;
+  }
+  /** The test run for a real light (probeSend), only ever in the worker: it can take a second or more.
+   *  null when there is no answer (no worker, out of time, cancelled): the look is then untested. */
+  async measureSend(st, seconds = 6, seed = 1) {
+    if (!this.w) return null;
+    const r = await this.#ask({ st, seconds, seed, send: true }, 60000);
+    return r && !r.failed && typeof r.worst === 'number' ? r.worst : null;
+  }
+  /** A presets file is read in the worker, within `ms`; a file that takes longer is refused. */
+  async parse(text, ms = 3000) {
+    if (!this.w) return parsePresets(text, this.effects);
+    return (await this.#ask({ parse: text }, ms))?.result ?? { presets: [], error: 'timeout' }; // its own message
+  }
+}
+
+/** Calls fn with the latest arguments at most once per `ms`: a page around an embedded player, or one
+ *  that opened the simulator, cannot switch looks faster than that by changing the address. */
+export function oncePer(ms, fn, now = () => performance.now()) {
+  let last = -Infinity, timer = 0, args = [];
+  return (...a) => {
+    args = a; clearTimeout(timer);
+    timer = setTimeout(() => { last = now(); fn(...args); }, Math.max(0, ms - (now() - last)));
+  };
+}
+
+/** Consent to flashing is for one exact look: effect, every setting, size and segments. Any change needs
+ *  a new yes. The matrix layout of a 1D effect (m12, only from
+ *  presets files, not in share links) is part of the look too. */
+export class Consent {
+  constructor() { this.keys = new Set(); }
+  static key(st) { return `${encode(st)}|m12=${st.segs.map((g) => g.m12 ?? '').join(',')}`; }
+  allow(st) { this.keys.add(Consent.key(st)); }
+  allows(st) { return this.keys.has(Consent.key(st)); }
+}
+
+/** The flashing light warning of a page: nothing is drawn until the visitor has answered it.
+ *  - Play covers the visitor's own changes (menus, sliders, Surprise me) for the rest of this visit.
+ *  - A look that arrives from outside (a link or back and forward in the same tab, a presets file, the
+ *    page around an embed) is covered by the warning again before it is drawn: show(st, true).
+ *  - The live meter keeps running after Play. When a look flashes over the limit the player stops and
+ *    the warning comes back (ask()); Play on it then lets exactly that look flash.
+ *  Keep still: still pictures until Play. The answers are kept in memory only. */
+export class PageGate {
+  /** `netAlways`: the live net is never switched off, not even after Play (the embed, which any page
+   *  may frame and could trick a visitor into pressing Play on). */
+  constructor(play = true, netAlways = false) { this.allowed = false; this.want = play; this.player = null; this.st = null; this.okKey = null; this.netAlways = netAlways; }
+  attach(player) { this.player = player; this.apply(); }
+  show(st, outside = false) {
+    this.st = st;
+    if (outside) this.allowed = false;
+    if (!this.player) return;
+    this.player.show(st); this.apply();
+  }
+  ask() { this.allowed = false; this.apply(); }
+  answer(play) { this.allowed = true; this.want = play; if (play && this.st) this.okKey = Consent.key(this.st); this.apply(); }
+  apply() {
+    const p = this.player;
+    if (!p) return;
+    if (!this.allowed) { p.flashOk = false; p.blank(); return; }
+    p.flashOk = !this.netAlways && this.st !== null && this.okKey === Consent.key(this.st); // the net is off only for the look Play was pressed on
+    p.release();
+    if (this.want) p.play(); else p.pause();
+  }
+}
+
+export const FADE_MS = 800;
+export const OK_HOLD_MS = 1000;
+export class Player {
+  constructor(canvas, module, effects) {
+    this.flash = new Set();
+    this.canvas = canvas; this.ctx = canvas.getContext('2d', { alpha: false });
+    this.module = module; this.effects = effects; // Map id -> parsed effect
+    this.small = document.createElement('canvas'); this.sctx = this.small.getContext('2d');
+    this.running = false; this.visible = true; this.acc = 0; this.last = 0; this.error = null;
+    this.held = true; this.fade = -1; this.ok = false; this.okSince = 0; this.magnify = false;
+    this.onerror = null; this.onpaint = null; // onpaint([r, g, b]): average color of each drawn picture
+    this.ro = new ResizeObserver(() => this.draw()); this.ro.observe(canvas);
+    this.io = new IntersectionObserver((e) => { this.visible = e[e.length - 1].isIntersecting; this.#kick(); }); this.io.observe(canvas);
+    document.addEventListener('visibilitychange', () => this.#kick());
+  }
+
+  /** Prepares a state. Nothing new is drawn until release() (the look has been judged) or blank().
+   *  Sliders and colors change in place; another effect or size starts fresh. */
+  show(st) {
+    const old = this.parts ?? [];
+    const r = build(this.module, this.effects, st, old, (e) => { this.error = e; this.onerror?.(e); });
+    const sized = r.W !== this.W || r.H !== this.H;
+    Object.assign(this, r);
+    this.held = true; this.running = false;
+    // One meter for the page, fed with every picture drawn, whatever look it came from. Only a new
+    // size of light needs a new one; the whole light average carries on across sizes.
+    if (sized || !this.meter) { this.buf = new Uint8ClampedArray(this.W * this.H * 4); this.meter = new FlashMeter(this.W, this.H); }
+    this.whole ??= new FlashMeter(1, 1);
+    for (const p of this.parts) { try { p.seg?.tick(FRAME_MS); } catch (e) { p.seg = null; this.error = e; this.onerror?.(e); } }
+  }
+
+  /** Yes to flashing for the look now shown. When a look with a yes ends, what it flashed is forgotten, but
+   *  only when it stayed on screen for 1 s or more: switching to and from it faster would otherwise
+   *  clear the meters on every switch and the switching itself could flash unseen. The last values stay,
+   *  so the switch away from it counts as a change. */
+  set flashOk(v) {
+    const now = performance.now();
+    if (this.ok && !v && now - this.okSince >= OK_HOLD_MS) { this.meter?.reset(true); this.whole?.reset(true); this.screen?.reset(true); }
+    if (v && !this.ok) this.okSince = now;
+    this.ok = Boolean(v);
+  }
+  get flashOk() { return this.ok; }
+
+  /** The judged look may be drawn. The first picture on a page fades in, so a page that reloads the
+   *  player again and again cannot make it flash either. */
+  release() {
+    if (!this.parts) return;
+    if (this.fade < 0) this.fade = performance.now();
+    this.held = false; this.compose(); this.draw(); this.#kick();
+  }
+
+  /** Black, while a look waits for an answer. */
+  blank() {
+    this.held = true; this.running = false;
+    if (!this.buf) return;
+    this.buf.fill(0); for (let i = 3; i < this.buf.length; i += 4) this.buf[i] = 255;
+    this.check(); this.draw();
+  }
+
+  step() {
+    for (const p of this.parts) {
+      if (!p.seg) continue;
+      try { p.seg.tick(FRAME_MS); } catch (e) { p.seg = null; this.error = e; this.onerror?.(e); }
+    }
+    this.compose();
+  }
+
+  get fading() { return this.fade >= 0 && performance.now() - this.fade < FADE_MS; }
+
+  compose() {
+    const t = !(this.fade >= 0) ? 1 : Math.min(1, (performance.now() - this.fade) / FADE_MS);
+    // R7: the fade in is one slow rise, not a flash. While it lasts, the meters measure the look at full
+    // brightness (stricter than what is drawn), so the rise itself never counts as a transition.
+    if (t < 1) {
+      compose(this.parts, this.buf, this.bri, 1); this.check();
+      if (!this.held) compose(this.parts, this.buf, this.bri, t);
+      return;
+    }
+    compose(this.parts, this.buf, this.bri, t);
+    this.check();
+  }
+
+  /** Safety net on the LED values: stop when the pictures on this page flash too often, also across
+   *  looks. screenCheck() does the same on the painted canvas. */
+  check() {
+    const b = this.buf, p = b;
+    const t = performance.now(), n = this.W * this.H, lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    let r = 0, g = 0, bl = 0;
+    for (let i = 0; i < n * 4; i += 4) { r += lin(p[i]); g += lin(p[i + 1]); bl += lin(p[i + 2]); }
+    const back = (v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+    this.whole ??= new FlashMeter(1, 1);
+    const over = Math.max(this.meter.push(p, t), this.whole.push(new Uint8ClampedArray([back(r / n), back(g / n), back(bl / n), 255]), t)) > LIMIT;
+    if (over && !this.flashOk && !this.held) {
+      // Stop and go black at once; what happens next is up to the page (onflash shows the warning).
+      this.running = false; this.held = true;
+      b.fill(0); for (let i = 3; i < b.length; i += 4) b[i] = 255;
+      this.onflash?.();
+    }
+  }
+
+  draw() {
+    if (!this.buf) return;
+    const c = this.canvas, x = this.ctx, dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cw = Math.max(1, Math.round(c.clientWidth * dpr)), ch = Math.max(1, Math.round(c.clientHeight * dpr));
+    if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+    x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+    x.fillStyle = '#050507'; x.fillRect(0, 0, cw, ch);
+    // A strip wraps into rows when the dots would get too small.
+    let cols = this.W, rows = this.H;
+    if (!this.matrix) {
+      // On a narrow but tall enough canvas (a phone) a strip wraps sooner, so the LEDs read bigger.
+      const room = cw - 16 * dpr, big = c.clientWidth < 600 && c.clientHeight >= 140 ? 14 * dpr : 0;
+      const fit = Math.max(1, Math.floor((ch * 0.8) / (big * 1.7 || 1)));
+      const minPitch = 5 * dpr;
+      rows = Math.max(1, Math.ceil((this.W * minPitch) / room));
+      if (big) rows = Math.max(rows, Math.min(fit, Math.ceil((this.W * big) / room)));
+      cols = Math.ceil(this.W / rows);
+    }
+    // Room around the light, smaller on a small canvas (an embed can be only a few dozen pixels tall).
+    const pad = Math.min((this.matrix ? 14 : 18) * dpr, ch * 0.15, cw * 0.04);
+    const pitch = Math.max(0.5, Math.min((cw - 2 * pad) / cols, this.matrix ? (ch - 2 * pad) / rows : (ch - 2 * pad) / rows / 1.6));
+    const rowH = this.matrix ? pitch : Math.min(pitch * 5, (ch - 2 * pad) / rows);
+    // The LED meter measures the light as it is drawn here (window and area in CSS pixels).
+    // 12: the picture can be bigger on screen than in this page. The embed (magnify) assumes it may be
+    // scaled up to fill a 1024 x 768 screen, as the page around it can scale or zoom the frame unseen;
+    // pinch zoom of the page itself comes from visualViewport.
+    const zoom = (this.magnify ? Math.max(1, 1024 / Math.max(1, c.clientWidth), 768 / Math.max(1, c.clientHeight)) : 1) * (globalThis.visualViewport?.scale ?? 1);
+    this.zoom = zoom;
+    this.meter?.setView({ cols, rows, px: (pitch / dpr) * zoom, py: (rowH / dpr) * zoom, cell: ((pitch / dpr) * zoom) ** 2 });
+    const ox = (cw - pitch * cols) / 2, oy = (ch - rowH * rows) / 2;
+    if (this.small.width !== cols || this.small.height !== rows) { this.small.width = cols; this.small.height = rows; }
+    const img = this.sctx.createImageData(cols, rows);
+    img.data.set(this.buf.subarray(0, Math.min(this.buf.length, img.data.length)));
+    this.sctx.putImageData(img, 0, 0);
+    const n = this.W * this.H, b = this.buf;
+
+    // The strip itself: a dark band per row that the LEDs sit on.
+    if (!this.matrix && pitch >= 4 * dpr) {
+      x.fillStyle = '#0d0d12';
+      const bh = pitch * 0.92;
+      for (let r = 0; r < rows; r++) {
+        const inRow = Math.min(cols, n - r * cols); if (inRow <= 0) break;
+        this.#box(x, ox - pitch * 0.08, oy + (r + 0.5) * rowH - bh / 2, pitch * inRow + pitch * 0.16, bh, bh * 0.18); x.fill();
+      }
+    }
+
+    // Light in the air around the LEDs: the picture, blurred on a quarter size canvas and added on top.
+    const q = 4, hw = Math.ceil(cw / q), hh = Math.ceil(ch / q);
+    this.halo ??= document.createElement('canvas');
+    const h = this.halo, hx = (this.hctx ??= h.getContext('2d'));
+    if (h.width !== hw || h.height !== hh) { h.width = hw; h.height = hh; }
+    // Checked once, before anything is assigned to filter (which would add the property where it is missing).
+    const blur = (this.canBlur ??= typeof hx.filter === 'string');
+    if (blur) hx.filter = 'none';
+    hx.globalCompositeOperation = 'source-over'; hx.fillStyle = '#000'; hx.fillRect(0, 0, hw, hh);
+    hx.imageSmoothingEnabled = true; hx.imageSmoothingQuality = 'high';
+    // Without a canvas blur filter (older Safari) the light is drawn into a much smaller canvas and scaled
+    // back up, which softens it about as much.
+    const spread = (blurPx, a, tall = pitch) => {
+      let t = hx, s = q, tw = hw, th = hh;
+      if (blur) hx.filter = `blur(${Math.max(0.5, blurPx / q).toFixed(1)}px)`;
+      else {
+        s = Math.max(q, blurPx); tw = Math.max(1, Math.ceil(cw / s)); th = Math.max(1, Math.ceil(ch / s));
+        this.soft ??= document.createElement('canvas'); t = (this.softCtx ??= this.soft.getContext('2d'));
+        if (this.soft.width !== tw || this.soft.height !== th) { this.soft.width = tw; this.soft.height = th; }
+        t.globalCompositeOperation = 'source-over'; t.globalAlpha = 1; t.fillStyle = '#000'; t.fillRect(0, 0, tw, th);
+        t.imageSmoothingEnabled = true; t.imageSmoothingQuality = 'high';
+      }
+      t.globalAlpha = blur ? a : 1; t.globalCompositeOperation = 'lighter';
+      if (this.matrix) t.drawImage(this.small, ox / s, oy / s, (pitch * cols) / s, (pitch * rows) / s);
+      else { const tl = Math.max(tall, pitch); for (let r = 0; r < rows; r++) t.drawImage(this.small, 0, r, cols, 1, ox / s, (oy + (r + 0.5) * rowH - tl / 2) / s, (pitch * cols) / s, tl / s); }
+      if (!blur) { hx.globalAlpha = a; hx.globalCompositeOperation = 'lighter'; hx.drawImage(this.soft, 0, 0, (tw * s) / q, (th * s) / q); }
+    };
+    // A strip also washes the wall it is mounted on, as far as the space between rows allows.
+    spread(pitch * 0.9, 1);
+    if (this.matrix) spread(pitch * 2.2, 0.9);
+    else { const wall = rows === 1 ? (ch - 2 * pad) * 0.42 : rowH * 0.45; spread(pitch * 3, 0.85); spread(wall * 0.5, 0.75, wall); }
+    if (blur) hx.filter = 'none';
+    hx.globalAlpha = 1;
+    x.globalCompositeOperation = 'lighter'; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    x.globalAlpha = this.matrix ? 0.75 : 0.9; x.drawImage(h, 0, 0, cw, ch);
+    x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+
+    // The LEDs: a body in the LED color and a hot, nearly white center that grows with brightness.
+    const tiny = pitch < 6 * dpr;
+    const body = this.matrix ? pitch * 0.8 : pitch * 0.62, core = pitch * (this.matrix ? 0.2 : 0.17);
+    let sr = 0, sg = 0, sb = 0;
+    for (let i = 0; i < n; i++) {
+      const o = i * 4, R = b[o], G = b[o + 1], B = b[o + 2];
+      sr += R; sg += G; sb += B;
+      const cx = ox + ((i % cols) + 0.5) * pitch, cy = oy + (Math.floor(i / cols) + 0.5) * rowH;
+      const top = Math.max(R, G, B), dark = R + G + B < 12;
+      x.fillStyle = dark ? (this.matrix ? '#101015' : '#16161c') : `rgb(${R},${G},${B})`;
+      if (tiny) { x.beginPath(); x.arc(cx, cy, Math.max(0.8 * dpr, pitch * 0.42), 0, 6.2832); x.fill(); continue; }
+      this.#box(x, cx - body / 2, cy - body / 2, body, body, body * (this.matrix ? 0.22 : 0.3)); x.fill();
+      if (dark) continue;
+      const k = 0.6 * (top / 255);
+      x.fillStyle = `rgb(${R + (255 - R) * k | 0},${G + (255 - G) * k | 0},${B + (255 - B) * k | 0})`;
+      x.beginPath(); x.arc(cx, cy, core * (0.6 + 0.4 * (top / 255)), 0, 6.2832); x.fill();
+    }
+    if (this.onpaint && n) this.onpaint([sr / n, sg / n, sb / n]);
+    // What is painted (glow, bright centres) can flash where the LED values do not (dim colors, low
+    // brightness): measured too, unless the visitor said yes to this look.
+    if (!this.flashOk && !this.held) this.screenCheck(c, cw, ch, dpr);
+    // R7: the fade in is one slow rise. Once it is over, the screen meter drops the one transition that rise
+    // made in each place (a strobe during the fade still counts with all its other transitions).
+    if (this.fade >= 0 && !this.fadeDone && !this.fading) { this.fadeDone = true; this.screen?.dropFadeRise(this.fade); }
+  }
+
+  /** Second safety net, on what is really on the screen (glow and bright centres included): the canvas
+   *  read back on a 128 x 64 grid, measured per pixel; flashing pixels anywhere on the canvas count
+   *  together against the WCAG area. */
+  screenCheck(c, cw, ch, dpr) {
+    // A fixed read-back grid, so a page that resizes the frame cannot reset what was measured; only
+    // the size each grid pixel stands for follows the drawing.
+    const sw = 128, sh = 64;
+    this.rb ??= document.createElement('canvas');
+    const x = (this.rbx ??= this.rb.getContext('2d', { willReadFrequently: true }));
+    if (!x) return;
+    if (this.rb.width !== sw || this.rb.height !== sh) { this.rb.width = sw; this.rb.height = sh; }
+    x.drawImage(c, 0, 0, sw, sh);
+    const d = x.getImageData?.(0, 0, sw, sh)?.data;
+    if (!d) return;
+    // Stricter than one 10 degree field: flashing pixels anywhere on the canvas count together (21824 CSS px2).
+    this.screen ??= new FlashMeter(sw, sh, { cols: sw, rows: sh, px: FIELD.w / sw, py: FIELD.h / sh, cell: 1 });
+    this.screen.setView({ cols: sw, rows: sh, px: FIELD.w / sw, py: FIELD.h / sh, cell: (cw / sw / dpr) * (ch / sh / dpr) * (this.zoom ?? 1) ** 2 });
+    if (this.screen.push(d, performance.now()) > LIMIT && !this.flashOk && !this.held) {
+      this.running = false; this.held = true;
+      this.buf.fill(0); for (let i = 3; i < this.buf.length; i += 4) this.buf[i] = 255;
+      this.onflash?.(); this.draw();
+    }
+  }
+
+  #box(x, l, t, w, hgt, r) {
+    x.beginPath();
+    if (x.roundRect) x.roundRect(l, t, w, hgt, r); else x.rect(l, t, w, hgt);
+  }
+
+  play() { if (this.held) return; this.running = true; this.#kick(); }
+  pause() { this.running = false; }
+  #kick() {
+    if ((!this.running && !this.fading) || this.held || this.raf || !this.visible || document.hidden) return;
+    this.last = performance.now();
+    const loop = (t) => {
+      this.raf = 0;
+      if (this.held || !this.visible || document.hidden || !this.parts) return;
+      if (!this.running) {
+        // Paused while fading in: the same picture, a little brighter each time.
+        if (this.fading || this.fade >= 0) { this.compose(); this.draw(); }
+        if (this.fading) this.raf = requestAnimationFrame(loop);
+        return;
+      }
+      this.acc = Math.min(this.acc + Math.max(0, t - this.last), FRAME_MS * 3); this.last = t;
+      let moved = false;
+      while (this.acc >= FRAME_MS) { this.acc -= FRAME_MS; for (const p of this.parts) if (p.seg) { try { p.seg.tick(FRAME_MS); } catch (e) { p.seg = null; this.onerror?.(e); } } moved = true; }
+      if (moved) { this.compose(); this.draw(); }
+      if (!this.running) return;
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+}
+
+/** True when a look must wait for a press: an effect that is known to flash, or the look itself goes
+ *  over the limit in a six second test run. Used by the simulator, the embed and the tests. */
+export function mustAsk(module, effects, flashIds, st) {
+  if (st.segs.some((g) => g.on && onFlashList(g, flashIds))) return true;
+  return probe(module, effects, st, 6, 1) > LIMIT;
+}

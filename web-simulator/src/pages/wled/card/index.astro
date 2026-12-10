@@ -1,0 +1,33 @@
+---
+// /wled/card/ : printable QR card for a controller box. Everything stays in the page.
+import Layout from '../../../layouts/Layout.astro';
+import LangSwitch from '../../../components/LangSwitch.astro';
+import Footer from '../../../components/Footer.astro';
+import { simCopy } from '../../../lib/sim/copy-index.mjs';
+import { SIM_DRAFT, SOURCE_URL } from '../../../lib/sim/release.mjs';
+const { meta, card, embed } = simCopy('en')!;
+const F: [string, string, string, string][] = [['light', card.light, card.lightPh, '40'], ['room', card.room, card.roomPh, '50'], ['addr', card.addr, card.addrPh, '60'], ['look', card.look, card.lookPh, '3000'], ['contact', card.contact, card.contactPh, '60']];
+---
+<Layout lang="en" title={meta.cardTitle} description={meta.cardDescription} noindex={SIM_DRAFT} alternates={[{ hreflang: 'en', href: 'https://meowscript.com/wled/card/' }, { hreflang: 'x-default', href: 'https://meowscript.com/wled/card/' }]} metaCsp>
+  <main class="qc">
+    <header class="flex justify-end noprint"><LangSwitch lang="en" available={['en']} fallback="/" /></header>
+    <div class="noprint"><p><a href="/wled/simulator/">{card.back}</a></p><h1>{card.h1}</h1><p>{card.lead}</p><p class="sm" data-not-affiliated>{meta.notAffiliated}</p><p class="sm noprint"><a href={SOURCE_URL} data-source>{meta.source}</a> &middot; <a href="/wled/licenses/">{embed.license}</a></p>
+      <form id="cf" autocomplete="off">
+        {F.map(([id, label, ph, max]) => <div><label for={id}>{label}</label><input id={id} type="text" placeholder={ph} maxlength={max} /><p class="err" id={`${id}-e`} role="status"></p></div>)}
+        <div><label for="size">{card.size}</label><select id="size">{Object.entries(card.sizes).map(([k, t]) => <option value={k} selected={k === 'card'}>{t}</option>)}</select></div>
+        <button type="button" id="print">{card.print}</button><p class="sm">{card.note}</p>
+      </form><h2>{card.preview}</h2></div>
+    <div id="card" class="card" data-size="card"><div class="tx"><strong id="c-light"></strong><span id="c-room"></span><span id="c-addr"></span><span id="c-contact"></span></div><figure id="q1" hidden><div></div><figcaption>{card.qrLight}</figcaption></figure><figure id="q2" hidden><div></div><figcaption>{card.qrLook}</figcaption></figure><small>{card.foot}. {card.disclaimer}</small></div>
+  </main>
+  <div class="noprint"><Footer lang="en" available={['en']} fallback="/" /></div>
+  <script type="application/json" id="ct" set:html={JSON.stringify({ badAddr: card.badAddr, badLook: card.badLook })} />
+  <script>import '../../../scripts/sim/card.js';</script>
+</Layout>
+<style is:global>
+  .qc { max-width: 640px; margin: 0 auto; padding: 1rem 1rem 4rem; color: #e5e7eb; } .qc h1 { font-size: 2rem; font-weight: 800; margin: .5rem 0; } .qc h2 { font-size: 1.3rem; margin: 1.5rem 0 .6rem; font-weight: 700; } .qc a { color: #67e8f9; text-decoration: underline; } .qc .sm { font-size: .875rem; color: #a1a8b4; margin: .5rem 0; } .qc form { display: grid; gap: .8rem; margin-top: 1rem; } .qc .err { color: #fca5a5; font-size: .85rem; } .qc .err:empty { display: none; }
+  .qc input, .qc select { width: 100%; min-height: 44px; font-size: 16px; border-radius: 10px; border: 1px solid #3a3a44; background: #121216; color: #fff; padding: 0 .7rem; } .qc #print { min-height: 44px; border-radius: 10px; background: #0e7490; color: #fff; padding: 0 1.2rem; justify-self: start; } .qc :focus-visible { outline: 2px solid #67e8f9; outline-offset: 2px; }
+  .card { --w: 85mm; --h: 54mm; --q: 24mm; --f: 11pt; width: var(--w); height: var(--h); max-width: 100%; background: #fff; color: #000; border-radius: 3mm; padding: 3mm; box-sizing: border-box; display: grid; grid-template-columns: 1fr auto auto; grid-template-rows: 1fr auto; gap: 2mm; overflow: hidden; font-size: var(--f); }
+  .card[data-size='small'] { --w: 62mm; --h: 40mm; --q: 18mm; --f: 8pt; } .card[data-size='big'] { --w: 148mm; --h: 105mm; --q: 45mm; --f: 18pt; }
+  .card .tx { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; overflow-wrap: anywhere; } .card strong { font-size: 1.25em; } .card figure { margin: 0; text-align: center; font-size: .65em; } .card figure svg { width: var(--q); height: var(--q); display: block; } .card small { grid-column: 1 / -1; font-size: 6pt; color: #444; }
+  @media print { @page { margin: 8mm; } .noprint, #ms-chat-widget { display: none !important; } body, .qc { background: #fff !important; padding: 0; margin: 0; } .card { border: .2mm dashed #999; max-width: none; } }
+</style>

@@ -46,6 +46,20 @@ place so existing links keep working, but where an `-r2` tag exists, use the `-r
 
 There was no iOS 1.0.0, Android 1.1.0, Android 1.1.1 or Android 1.1.3 release.
 
+## Web simulator (WLED Effect Simulator by MeowScript)
+
+`web-simulator/` holds the complete source of the WLED Effect Simulator by MeowScript that
+meowscript.com serves at /wled/simulator/, /wled/embed/ and /wled/card/, and the player on the WLED Max page.
+The engine is built from WLED v16.0.1 (commit 29b389df) with the steps in `web-simulator/tools/sim-engine/README.md`
+and rebuilds to the same file. `web-simulator/SHA256SUMS` lists every file; the website build stops when a served
+file differs from it.
+
+| Release | Tag | Contents |
+|---|---|---|
+| Web simulator 1.0.0 | `web-simulator-1.0.0` | `web-simulator/` (71 files plus SHA256SUMS) |
+
+This is a separate build from the engine in the apps; the app tags above are unchanged.
+
 Corrections to older tags:
 
 - `android-1.0.7`, `android-1.0.8` and `android-1.0.9` say "same derived source as 1.1.2". That is wrong.
