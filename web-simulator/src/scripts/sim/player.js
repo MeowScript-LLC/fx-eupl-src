@@ -489,6 +489,7 @@ export class Player {
         if (this.matrix) {
           const dark = R + G + B < 12;
           x.fillStyle = dark ? '#101015' : `rgb(${R},${G},${B})`;
+          if (pitch < 6 * dpr) { x.beginPath(); x.arc(cx, cyy, Math.max(0.8 * dpr, pitch * 0.42), 0, 6.2832); x.fill(); continue; } // tiny: a dot
           this.#box(x, cx - ledW / 2, cyy - ledH / 2, ledW, ledH, round); x.fill();
           if (dark) continue;
           const k = 0.6 * (top / 255);
