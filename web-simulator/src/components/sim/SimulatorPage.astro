@@ -216,12 +216,13 @@ const jsonLd = JSON.stringify([
   @media (max-width: 959px) { .sim:not([data-shape='matrix']):not(.wait) canvas { height: 200px; } }
   @media (max-width: 639px) { .sim:not([data-shape='matrix']):not(.wait) canvas { height: 128px; } }
   /* Stage parts: picture, buttons, the name of the effect, notes. Phones put the buttons on top and the
-     name under the picture, so it stays in sight while the stage sticks. */
-  .sim .stage { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: 'screen screen screen' 'transport now view' 'note note note'; }
-  .sim[data-shape='matrix'] .stage { grid-template-areas: 'screen screen screen' 'transport now now' 'note note note'; }
-  .sim .screen { grid-area: screen; } .sim .transport { grid-area: transport; } .sim .now { grid-area: now; } .sim .vw { grid-area: view; }
+     name under the picture, so it stays in sight while the stage sticks.
+     The row under the picture wraps instead of overlapping when the buttons, the name and the view
+     switch do not fit side by side (a tablet in landscape has a narrow stage next to the controls). */
+  .sim .stage { display: flex; flex-wrap: wrap; align-items: center; column-gap: .75rem; }
+  .sim .screen { flex: 0 0 100%; min-width: 0; } .sim .transport { order: 1; flex: none; } .sim .now { order: 2; flex: 1 1 9rem; } .sim .vw { order: 3; flex: none; }
   /* LED view or Line view: two buttons, the pressed one lit. Only for a strip. */
-  .sim .vw { display: inline-flex; margin: .75rem 0 0 .75rem; padding: 3px; gap: 3px; border-radius: 12px; border: 1px solid var(--line2); background: rgb(255 255 255 / .03); align-self: center; }
+  .sim .vw { display: inline-flex; margin: .75rem 0 0; padding: 3px; gap: 3px; border-radius: 12px; border: 1px solid var(--line2); background: rgb(255 255 255 / .03); align-self: center; }
   .sim .vw button { min-height: 44px; padding: 0 .8rem; border: 0; border-radius: 9px; background: transparent; color: var(--mute); font-size: .875rem; font-weight: 500; cursor: pointer; white-space: nowrap; }
   .sim .vw button[aria-pressed='true'] { background: rgb(255 255 255 / .12); color: #fff; }
   .sim .vw button:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
@@ -229,8 +230,8 @@ const jsonLd = JSON.stringify([
   /* Shown only when LED view draws fewer dots than the light has LEDs. */
   .sim .dotnote { position: absolute; left: 0; right: 0; bottom: .55rem; margin: 0; text-align: center; font-size: .75rem; color: var(--mute); pointer-events: none; }
   .sim.wait .dotnote { display: none; }
-  .sim #note, .sim .stage > noscript { grid-column: 1 / -1; }
-  .sim .now { margin: .75rem 0 0; min-width: 0; display: flex; gap: .6rem; align-items: baseline; justify-content: flex-end; font-size: .8rem; color: var(--mute); white-space: nowrap; overflow: hidden; padding-left: .75rem; align-self: center; }
+  .sim #note, .sim .stage > noscript { order: 4; flex: 0 0 100%; }
+  .sim .now { margin: .75rem 0 0; min-width: 0; display: flex; gap: .6rem; align-items: baseline; justify-content: flex-end; font-size: .8rem; color: var(--mute); white-space: nowrap; overflow: hidden; align-self: center; }
   .sim .now span:first-child { color: #fff; font-weight: 600; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; }
   .sim .now span:last-child { flex: none; }
   /* The flashing light warning: covers the whole picture, opaque, until it is answered once. */
@@ -244,9 +245,8 @@ const jsonLd = JSON.stringify([
   /* Phones: the buttons go above the picture, so the site's round chat button in the corner of the screen
      lands on the picture at first load, not on a button. */
   @media (max-width: 639px) {
-    .sim .stage { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'transport transport' 'screen screen' 'now view' 'note note'; }
-    .sim[data-shape='matrix'] .stage { grid-template-areas: 'transport transport' 'screen screen' 'now now' 'note note'; }
-    .sim .vw { margin: .35rem 0 0 .5rem; }
+    .sim .transport { order: -1; flex: 0 0 100%; } .sim .now { flex-basis: 6rem; }
+    .sim .vw { margin: .35rem 0 0; }
     .sim .transport { margin: 0 0 .6rem; }
     .sim .now { justify-content: flex-start; padding: 0 .25rem; margin: .45rem 0 .1rem; }
   }
