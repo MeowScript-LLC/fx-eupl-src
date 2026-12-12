@@ -8,6 +8,7 @@ import { LIMIT } from './flash.js';
 const $ = (id) => document.getElementById(id);
 const data = JSON.parse($('simdata').textContent);
 const ui = data.ui;
+const BG2 = new Set([94, 108]); // effects that draw Color 2 as their background at every palette
 const root = document.querySelector('.sim');
 const effects = new Map(data.effects.map((e) => [e[0], parseEffect(e)]));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -66,7 +67,10 @@ function paint() {
   $('pal').value = String(g.pal);
   // Which colors the look uses: the effect's own color slots, and the palettes built from your colors
   // (* Color 1 uses the first, * Colors 1&2 the first two, * Color Gradient and * Colors Only all three).
-  const fromPal = (i) => e.usesPalette && (g.pal === 2 ? i === 0 : g.pal === 3 ? i < 2 : g.pal === 4 || g.pal === 5);
+  // With the Default palette WLED hands some effects your first color (Meteor, Sine, Metaballs), and a few
+  // effects use Color 2 as their background whatever the palette (Sinelon Rainbow, Sine): checked by
+  // changing each color for every effect in the engine. Only a color that is surely unused is faded.
+  const fromPal = (i) => e.usesPalette && (g.pal === 0 ? i === 0 : g.pal === 2 ? i === 0 : g.pal === 3 ? i < 2 : g.pal === 4 || g.pal === 5) || (i === 1 && BG2.has(g.fx));
   let unused = 0;
   for (let i = 0; i < 3; i++) { const el = $(`col${i}`), off = !(e.slots[i] || fromPal(i)); el.value = `#${hex6(g.col[i])}`; el.parentElement.style.opacity = ''; el.parentElement.toggleAttribute('data-off', off); unused += off; }
   $('colnote').hidden = !unused; $('colnote').textContent = unused === 3 ? ui.colNone : unused ? ui.colSome : '';

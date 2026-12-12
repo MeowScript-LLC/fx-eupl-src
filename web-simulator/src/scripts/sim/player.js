@@ -443,7 +443,7 @@ export class Player {
     const fill = 0.6 + 0.2 * Math.min(1, Math.max(0, (10 * dpr - pitch) / (5 * dpr)));
     const ledW = this.matrix ? pitch * 0.8 : line ? len : pitch * fill;
     // Strip LEDs and the line are drawn twice as tall as they are wide (owner 2026-12-12: easier to see).
-    const ledH = this.matrix ? ledW : line ? 10 * dpr : 2 * Math.max(pitch * fill, 3 * dpr);
+    const ledH = this.matrix ? ledW : Math.min(line ? 10 * dpr : 2 * Math.max(pitch * fill, 3 * dpr), Math.max(2 * dpr, ch - 2 * pad)); // never taller than the picture
     const bandH = Math.max(ledH + 3 * dpr, Math.min(ledPitch, STRIP_PITCH * dpr) * 0.92);
 
     // The strip itself: a dark band the LEDs sit on.
