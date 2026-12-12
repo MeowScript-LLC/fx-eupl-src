@@ -249,15 +249,19 @@ export function stripFit(n, room) {
 }
 const LIN = Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const SRGB = (v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
-/** `d` dots from the `n` LEDs of an RGBA strip: each dot the average light of the LEDs it stands for. */
+/** `d` dots from the `n` LEDs of an RGBA strip: each dot the average light of the stretch of strip it stands
+ *  for (n / d LEDs, the LEDs at its ends counted by the part of them inside it), so every dot is even. */
 export function averageDots(px, n, d) {
-  const out = new Uint8ClampedArray(d * 4);
+  const out = new Uint8ClampedArray(d * 4), span = n / d;
   for (let j = 0; j < d; j++) {
-    const a = Math.floor((j * n) / d), z = Math.max(a + 1, Math.floor(((j + 1) * n) / d));
+    const a = j * span, z = (j + 1) * span;
     let r = 0, g = 0, bl = 0;
-    for (let i = a; i < z; i++) { r += LIN[px[i * 4]]; g += LIN[px[i * 4 + 1]]; bl += LIN[px[i * 4 + 2]]; }
-    const k = z - a, o = j * 4;
-    out[o] = SRGB(r / k); out[o + 1] = SRGB(g / k); out[o + 2] = SRGB(bl / k); out[o + 3] = 255;
+    for (let i = Math.floor(a); i < Math.min(n, Math.ceil(z)); i++) {
+      const w = Math.min(z, i + 1) - Math.max(a, i);
+      r += w * LIN[px[i * 4]]; g += w * LIN[px[i * 4 + 1]]; bl += w * LIN[px[i * 4 + 2]];
+    }
+    const o = j * 4;
+    out[o] = SRGB(r / span); out[o + 1] = SRGB(g / span); out[o + 2] = SRGB(bl / span); out[o + 3] = 255;
   }
   return out;
 }
@@ -407,7 +411,7 @@ export class Player {
     // more of it when the dots are close, never thinner than 3 CSS pixels. The line: 5 CSS pixels.
     const line = lineView;
     const fill = 0.56 + 0.14 * Math.min(1, Math.max(0, (10 * dpr - pitch) / (5 * dpr)));
-    const ledW = this.matrix ? pitch * 0.78 : line ? len : pitch * fill;
+    const ledW = this.matrix ? pitch * 0.8 : line ? len : pitch * fill;
     const ledH = this.matrix ? ledW : line ? 5 * dpr : Math.max(pitch * fill, 3 * dpr);
     const bandH = Math.max(ledH + 3 * dpr, Math.min(ledPitch, STRIP_PITCH * dpr) * 0.92);
 
@@ -452,13 +456,13 @@ export class Player {
       hx.imageSmoothingEnabled = true; hx.imageSmoothingQuality = 'high';
       hx.drawImage(this.soft, 0, 0, tw * s, th * s);
     };
-    const g1 = Math.max(this.matrix ? pitch * 0.45 : Math.max(ledH, Math.min(pitch, STRIP_PITCH * dpr) * 0.5) * 0.9, 2 * dpr), g2 = Math.max(g1 * 2.8, 6 * dpr);
-    spread(g1, this.matrix ? 0.55 : 1);
-    spread(g2, this.matrix ? 0.25 : 0.55);
+    // The matrix keeps the glow and LEDs it had at launch (1.0.0); a strip gets a tight glow and a faint wide one.
+    if (this.matrix) { spread(pitch * 0.9, 1); spread(pitch * 2.2, 0.9); }
+    else { const g1 = Math.max(Math.max(ledH, Math.min(pitch, STRIP_PITCH * dpr) * 0.5) * 0.9, 2 * dpr); spread(g1, 1); spread(Math.max(g1 * 2.8, 6 * dpr), 0.55); }
     if (blur) hx.filter = 'none';
     hx.globalAlpha = 1;
     x.globalCompositeOperation = 'lighter'; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
-    x.globalAlpha = 1; x.drawImage(h, 0, 0, cw, ch);
+    x.globalAlpha = this.matrix ? 0.75 : 1; x.drawImage(h, 0, 0, cw, ch);
     x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
 
     // The LEDs. Off, a faint package; lit, its own color, each channel never below the package (fading out
@@ -481,7 +485,18 @@ export class Player {
       for (let i = 0; i < dw * rows; i++) {
         const o = i * 4, R = shown[o], G = shown[o + 1], B = shown[o + 2];
         const cx = ox + ((i % dw) + 0.5) * pitch, cyy = this.matrix ? oy + (Math.floor(i / cols) + 0.5) * pitch : cy;
-        const top = Math.max(R, G, B), f = 1 - top / 255;
+        const top = Math.max(R, G, B);
+        if (this.matrix) {
+          const dark = R + G + B < 12;
+          x.fillStyle = dark ? '#101015' : `rgb(${R},${G},${B})`;
+          this.#box(x, cx - ledW / 2, cyy - ledH / 2, ledW, ledH, round); x.fill();
+          if (dark) continue;
+          const k = 0.6 * (top / 255);
+          x.fillStyle = `rgb(${R + (255 - R) * k | 0},${G + (255 - G) * k | 0},${B + (255 - B) * k | 0})`;
+          x.beginPath(); x.arc(cx, cyy, pitch * 0.2 * (0.6 + 0.4 * (top / 255)), 0, 6.2832); x.fill();
+          continue;
+        }
+        const f = 1 - top / 255;
         const r = Math.max(R, OFF[0] * f), g = Math.max(G, OFF[1] * f), bl = Math.max(B, OFF[2] * f);
         x.fillStyle = `rgb(${r | 0},${g | 0},${bl | 0})`;
         this.#box(x, cx - ledW / 2, cyy - ledH / 2, ledW, ledH, round); x.fill();

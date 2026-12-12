@@ -361,13 +361,15 @@ addEventListener('hashchange', () => { clearTimeout(hashTimer); outsideWaiting =
 // ---------- LED view or Line view of a strip ----------
 const VIEW_KEY = 'meowscript-sim-view';
 function savedView() { try { return localStorage.getItem(VIEW_KEY) === 'line' ? 'line' : 'led'; } catch { return 'led'; } }
+let view = savedView(); // read once; afterwards the visitor's clicks decide, also when storage is blocked
 function setView(v, save = false) {
-  for (const b of document.querySelectorAll('#vw button')) b.setAttribute('aria-pressed', String(b.dataset.view === v));
-  player?.setStripView(v);
-  if (save) { try { localStorage.setItem(VIEW_KEY, v); } catch { /* not kept: private window or blocked storage */ } }
+  view = v === 'line' ? 'line' : 'led';
+  for (const b of document.querySelectorAll('#vw button')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
+  player?.setStripView(view);
+  if (save) { try { localStorage.setItem(VIEW_KEY, view === 'line' ? 'line' : 'led'); } catch { /* not kept: private window or blocked storage */ } }
 }
 for (const b of document.querySelectorAll('#vw button')) b.addEventListener('click', () => setView(b.dataset.view, true));
-setView(savedView());
+setView(view);
 
 fillEffects(); paint(); outputs();
 // The engine is fetched after the page has been drawn.
@@ -390,7 +392,7 @@ setTimeout(async () => {
     player.onflash = () => { pageGate.ask(); gate(); };
     // LED view or Line view, the visitor's own choice, remembered on this device when the browser allows it.
     player.onlayout = ({ leds, dots }) => { $('dots').hidden = !dots; $('dots').textContent = dots ? ui.dotsNote.replace('{leds}', leds).replace('{dots}', dots) : ''; };
-    setView(savedView());
+    setView(view);
     pageGate.attach(player); pageGate.show(st); swatch(); $('status').textContent = ''; gate();
     for (const id of ['play', 'again', 'rnd', 'cl', 'qr', 'embcopy']) $(id).disabled = false;
     sendLink(); // Copy WLED JSON waits for the same yes as the light link

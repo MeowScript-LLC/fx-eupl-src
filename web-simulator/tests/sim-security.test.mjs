@@ -546,11 +546,17 @@ test('the simulator and the embed show the warning on load and keep the answer i
   for (const f of ['src/scripts/sim/app.js', 'src/scripts/sim/embed.js']) {
     const c = readFileSync(f, 'utf8');
     assert.match(c, /new PageGate\(/, f); assert.match(c, /\$\('warn'\)\.hidden = (false|STILL);/, f);
-    // The one thing the simulator keeps on the device is the strip view the visitor picked (LED view or
-    // Line view, listed in the privacy policy). The answer to the warning is never stored.
-    const rest = c.replace(/localStorage\.(getItem|setItem)\(VIEW_KEY(, v)?\)/g, '');
-    if (f.endsWith('app.js')) assert.match(c, /const VIEW_KEY = 'meowscript-sim-view';/);
-    assert.doesNotMatch(rest, /localStorage|sessionStorage|indexedDB|document\.cookie/, f);
+  }
+  // The one thing the simulator page keeps on the device is the strip view the visitor picked (LED view or
+  // Line view, listed in the privacy policy): one read and one write of that key in app.js, the write only
+  // ever 'line' or 'led'. The answer to the warning is never stored, and nothing else is stored anywhere.
+  const app = readFileSync('src/scripts/sim/app.js', 'utf8');
+  assert.match(app, /const VIEW_KEY = 'meowscript-sim-view';/);
+  assert.equal(app.match(/localStorage\.getItem\(VIEW_KEY\)/g)?.length, 1);
+  assert.equal(app.match(/localStorage\.setItem\(VIEW_KEY, view === 'line' \? 'line' : 'led'\)/g)?.length, 1);
+  const only = app.replace("localStorage.getItem(VIEW_KEY)", '').replace("localStorage.setItem(VIEW_KEY, view === 'line' ? 'line' : 'led')", '');
+  for (const [f, c] of [['src/scripts/sim/app.js', only], ['src/scripts/sim/embed.js', readFileSync('src/scripts/sim/embed.js', 'utf8')], ['src/scripts/sim/player.js', readFileSync('src/scripts/sim/player.js', 'utf8')]]) {
+    assert.doesNotMatch(c, /localStorage|sessionStorage|indexedDB|document\.cookie/, f);
   }
   const page = readFileSync('src/components/sim/SimulatorPage.astro', 'utf8');
   assert.match(page, /\.sim \.warn \{ position: absolute; inset: 0; z-index: 2; background: #0a0a0b;/, 'opaque overlay over the whole picture');
