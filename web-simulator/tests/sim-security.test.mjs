@@ -138,7 +138,7 @@ test('no beacon sends the part after "#": Umami drops it everywhere it loads, Cl
     assert.doesNotMatch(h.get('content-security-policy'), /cloudflareinsights/, path);
     assert.match(h.get('cache-control') ?? '', /no-transform/, path);
   }
-  assert.match(headersFor(hd, '/').get('content-security-policy'), /cloudflareinsights/, 'the rest of the site keeps it');
+  assert.doesNotMatch(headersFor(hd, '/').get('content-security-policy'), /cloudflareinsights/, 'nor does the rest of the site (Web Analytics is off)');
   const layout = readFileSync('src/layouts/Layout.astro', 'utf8');
   assert.match(layout, /s\.setAttribute\('data-exclude-hash', 'true'\);/);
   // every place that loads the Umami tracker (only Layout.astro today) sets data-exclude-hash
