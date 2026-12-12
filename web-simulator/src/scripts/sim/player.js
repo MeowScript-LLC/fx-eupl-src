@@ -254,6 +254,20 @@ const SRGB = (v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) -
  *  channel a dot keeps at least 3/4 of the brightest LED it covers (never more than that LED), so a single lit
  *  LED among dark ones (Juggle, Sparkle) stays a clearly visible dot. */
 export const DOT_KEEP = 0.75;
+/** Shown brighter than the raw LED values: a real LED is a bright point that the eye sees far brighter than
+ *  the same value on a screen, so a dim LED (the soft parts of Pride 2015, a light at half brightness) would
+ *  look nearly black here. Each LED's brightest channel goes through value ** LIFT and the other channels are
+ *  scaled with it, so every color keeps its hue and saturation; off stays off and full stays full. */
+export const LIFT = 0.5;
+const LIFT_LUT = Array.from({ length: 256 }, (_, v) => (v ? 255 * (v / 255) ** LIFT / v : 0));
+export function liftColors(px, count) {
+  const out = new Uint8ClampedArray(count * 4);
+  for (let o = 0; o < count * 4; o += 4) {
+    const k = LIFT_LUT[Math.max(px[o], px[o + 1], px[o + 2])];
+    out[o] = px[o] * k; out[o + 1] = px[o + 1] * k; out[o + 2] = px[o + 2] * k; out[o + 3] = px[o + 3];
+  }
+  return out;
+}
 export function averageDots(px, n, d) {
   const out = new Uint8ClampedArray(d * 4), span = n / d;
   for (let j = 0; j < d; j++) {
@@ -400,8 +414,9 @@ export class Player {
     this.meter?.setView({ cols, rows, px: (ledPitch / dpr) * zoom, py: (rowH / dpr) * zoom, cell: ((ledPitch / dpr) * zoom) ** 2 });
     const ox = this.matrix ? (cw - pitch * cols) / 2 : (cw - len) / 2, oy = (ch - pitch * rows) / 2, cy = ch / 2;
     // What is drawn: the light itself, or in LED view the averaged dots.
-    const shown = D < cols && strip ? averageDots(b, cols, D) : b;
     const dw = D < cols && strip ? D : cols;
+    // A strip is shown lifted (see LIFT); the matrix keeps the look it had at launch (1.0.0).
+    const shown = strip ? liftColors(D < cols ? averageDots(b, cols, D) : b, dw) : b;
     if (this.small.width !== dw || this.small.height !== rows) { this.small.width = dw; this.small.height = rows; }
     const img = this.sctx.createImageData(dw, rows);
     img.data.set(shown.subarray(0, Math.min(shown.length, img.data.length)));
@@ -412,7 +427,7 @@ export class Player {
     // Strip LEDs: a square package about half the pitch (a 5050 LED on a 60 per meter strip is a third),
     // more of it when the dots are close, never thinner than 3 CSS pixels. The line: 5 CSS pixels.
     const line = lineView;
-    const fill = 0.56 + 0.14 * Math.min(1, Math.max(0, (10 * dpr - pitch) / (5 * dpr)));
+    const fill = 0.6 + 0.2 * Math.min(1, Math.max(0, (10 * dpr - pitch) / (5 * dpr)));
     const ledW = this.matrix ? pitch * 0.8 : line ? len : pitch * fill;
     const ledH = this.matrix ? ledW : line ? 5 * dpr : Math.max(pitch * fill, 3 * dpr);
     const bandH = Math.max(ledH + 3 * dpr, Math.min(ledPitch, STRIP_PITCH * dpr) * 0.92);
@@ -450,13 +465,20 @@ export class Player {
     const spread = (blurPx, a) => {
       hx.globalAlpha = a; hx.globalCompositeOperation = 'lighter';
       if (blur) { hx.filter = `blur(${Math.max(0.5, blurPx / q).toFixed(1)}px)`; hx.drawImage(gs, 0, 0); hx.filter = 'none'; return; }
-      const s = Math.max(1, blurPx / q), tw = Math.max(1, Math.ceil(hw / s)), th = Math.max(1, Math.ceil(hh / s));
-      this.soft ??= document.createElement('canvas'); const t = (this.softCtx ??= this.soft.getContext('2d'));
-      if (this.soft.width !== tw || this.soft.height !== th) { this.soft.width = tw; this.soft.height = th; }
-      t.globalCompositeOperation = 'source-over'; t.globalAlpha = 1; t.imageSmoothingEnabled = true; t.imageSmoothingQuality = 'high';
-      t.drawImage(gs, 0, 0, tw, th);
+      // Halved step by step (each step averages 2 x 2 pixels, so a thin strip is never skipped), then
+      // scaled back up by exactly the same factor: the glow stays centered on the LEDs.
+      const steps = Math.max(1, Math.round(Math.log2(Math.max(1, blurPx / q))));
+      this.soft ??= [document.createElement('canvas'), document.createElement('canvas')];
+      let src = gs, w = hw, hgt = hh;
+      for (let k = 0; k < steps; k++) {
+        const t = this.soft[k & 1], tx = t.getContext('2d'), nw = w / 2, nh = hgt / 2;
+        if (t.width !== Math.ceil(hw / 2) || t.height !== Math.ceil(hh / 2)) { t.width = Math.ceil(hw / 2); t.height = Math.ceil(hh / 2); }
+        tx.globalCompositeOperation = 'source-over'; tx.globalAlpha = 1; tx.imageSmoothingEnabled = true; tx.imageSmoothingQuality = 'high';
+        tx.clearRect(0, 0, t.width, t.height); tx.drawImage(src, 0, 0, w, hgt, 0, 0, nw, nh);
+        src = t; w = nw; hgt = nh;
+      }
       hx.imageSmoothingEnabled = true; hx.imageSmoothingQuality = 'high';
-      hx.drawImage(this.soft, 0, 0, tw * s, th * s);
+      hx.drawImage(src, 0, 0, w, hgt, 0, 0, hw, hh);
     };
     // The matrix keeps the glow and LEDs it had at launch (1.0.0); a strip gets a tight glow and a faint wide one.
     if (this.matrix) { spread(pitch * 0.9, 1); spread(pitch * 2.2, 0.9); }
