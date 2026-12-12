@@ -64,7 +64,12 @@ function paint() {
   $('segsel').value = String(cur);
   if ([...$('fx').options].some((o) => o.value === String(g.fx))) $('fx').value = String(g.fx); else { $('find').value = ''; fillEffects(); }
   $('pal').value = String(g.pal);
-  for (let i = 0; i < 3; i++) { $(`col${i}`).value = `#${hex6(g.col[i])}`; $(`col${i}`).parentElement.style.opacity = e.slots[i] || e.usesPalette && g.pal >= 2 && g.pal <= 5 ? '1' : '.5'; }
+  // Which colors the look uses: the effect's own color slots, and the palettes built from your colors
+  // (* Color 1 uses the first, * Colors 1&2 the first two, * Color Gradient and * Colors Only all three).
+  const fromPal = (i) => e.usesPalette && (g.pal === 2 ? i === 0 : g.pal === 3 ? i < 2 : g.pal === 4 || g.pal === 5);
+  let unused = 0;
+  for (let i = 0; i < 3; i++) { const el = $(`col${i}`), off = !(e.slots[i] || fromPal(i)); el.value = `#${hex6(g.col[i])}`; el.parentElement.style.opacity = ''; el.parentElement.toggleAttribute('data-off', off); unused += off; }
+  $('colnote').hidden = !unused; $('colnote').textContent = unused === 3 ? ui.colNone : unused ? ui.colSome : '';
   const english = document.documentElement.lang === 'en';
   KEYS.forEach((k, i) => { const el = $(k); el.value = String(g[k]); const box = el.closest('[data-slider]'); box.hidden = !e.sliders[i]; box.querySelector('label').textContent = english && e.sliders[i] || FIXED[k]; });
   CHECKS.forEach((k, i) => { const el = $(k); el.checked = Boolean(g[k]); const box = el.closest('[data-slider]'); box.hidden = !e.checks[i]; box.querySelector('span').textContent = english && e.checks[i] || FIXED[k]; });

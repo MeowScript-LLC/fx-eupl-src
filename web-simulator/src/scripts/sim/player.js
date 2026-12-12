@@ -438,11 +438,12 @@ export class Player {
     if (dots !== this.dots) { this.dots = dots; this.onlayout?.({ leds: cols, dots }); }
 
     // Strip LEDs: a square package about half the pitch (a 5050 LED on a 60 per meter strip is a third),
-    // more of it when the dots are close, never thinner than 3 CSS pixels. The line: 5 CSS pixels.
+    // more of it when the dots are close, never thinner than 3 CSS pixels, and twice that tall. The line: 10 CSS pixels.
     const line = lineView;
     const fill = 0.6 + 0.2 * Math.min(1, Math.max(0, (10 * dpr - pitch) / (5 * dpr)));
     const ledW = this.matrix ? pitch * 0.8 : line ? len : pitch * fill;
-    const ledH = this.matrix ? ledW : line ? 5 * dpr : Math.max(pitch * fill, 3 * dpr);
+    // Strip LEDs and the line are drawn twice as tall as they are wide (owner 2026-12-12: easier to see).
+    const ledH = this.matrix ? ledW : line ? 10 * dpr : 2 * Math.max(pitch * fill, 3 * dpr);
     const bandH = Math.max(ledH + 3 * dpr, Math.min(ledPitch, STRIP_PITCH * dpr) * 0.92);
 
     // The strip itself: a dark band the LEDs sit on.

@@ -75,6 +75,7 @@ const jsonLd = JSON.stringify([
         <div class="grp">
           <fieldset class="f cols"><legend>{ui.colors}</legend>
             <div class="sw3">{[ui.color1, ui.color2, ui.color3].map((t, i) => <label><input type="color" id={`col${i}`} value={['#ffa000', '#000000', '#000000'][i]} /><span>{t}</span></label>)}</div>
+            <p id="colnote" class="colnote" hidden></p>
           </fieldset>
           {(['sx', 'ix'] as const).map((k, i) => <div class="f" data-slider={k}><label for={k}>{[ui.speed, ui.intensity][i]}</label><input type="range" id={k} min="0" max="255" value="128" /></div>)}
         </div>
@@ -281,6 +282,9 @@ const jsonLd = JSON.stringify([
   .sim input[type='range'] { width: 100%; height: 28px; accent-color: var(--acc); margin: 0; }
   .sim .cols { display: block; } .sim .cols legend { margin-bottom: .35rem; padding: 0; } .sim .sw3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
   .sim .cols label { display: grid; gap: .25rem; } .sim .cols span { font-size: .8rem; color: var(--mute); }
+  /* A color the effect and the palette do not use: clearly faded, still there to pick for another palette. */
+  .sim .cols label[data-off] input { opacity: .25; filter: grayscale(.7); } .sim .cols label[data-off] span { opacity: .6; }
+  .sim .colnote { margin: .45rem 0 0; font-size: .8rem; color: var(--mute); }
   .sim input[type='color'] { width: 100%; height: 40px; padding: 3px; border-radius: 12px; border: 1px solid var(--line2); background: var(--field); cursor: pointer; }
   .sim input[type='color']::-webkit-color-swatch-wrapper { padding: 0; } .sim input[type='color']::-webkit-color-swatch { border: 0; border-radius: 9px; } .sim input[type='color']::-moz-color-swatch { border: 0; border-radius: 9px; }
   .sim .swatch { height: 8px; border-radius: 4px; background: #222; margin-top: .15rem; }

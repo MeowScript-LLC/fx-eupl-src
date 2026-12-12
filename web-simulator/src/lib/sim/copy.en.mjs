@@ -21,7 +21,7 @@ export const ui = {
   viewGroup: 'How the strip is drawn', viewLed: 'LED view', viewLine: 'COB view', dotsNote: '{leds} LEDs, shown as {dots} dots',
   shape: 'Light', strip: 'Strip', matrix: 'Matrix', leds: 'LEDs', width: 'Width', height: 'Height',
   segment: 'Segment', effect: 'Effect', find: 'Find an effect', groupBoth: 'Strip and matrix', groupMatrix: 'Matrix only', groupSound: 'Reacts to sound',
-  noMatch: 'No effect has that name', palette: 'Palette', colors: 'Colors', color1: 'Color 1', color2: 'Color 2', color3: 'Color 3',
+  noMatch: 'No effect has that name', palette: 'Palette', colors: 'Colors', color1: 'Color 1', color2: 'Color 2', color3: 'Color 3', colNone: 'This effect and palette don\'t use your colors. Palettes that start with * do.', colSome: 'Faded colors aren\'t used by this effect and palette.',
   speed: 'Speed', intensity: 'Intensity', brightness: 'Brightness', custom1: 'Custom 1', custom2: 'Custom 2', custom3: 'Custom 3', option1: 'Option 1', option2: 'Option 2', option3: 'Option 3',
   more: 'More settings',
   soundNote: 'This effect reacts to music on a real light. Here it moves to a made up beat.',
