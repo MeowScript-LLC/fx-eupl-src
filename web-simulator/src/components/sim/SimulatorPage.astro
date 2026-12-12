@@ -50,7 +50,7 @@ const jsonLd = JSON.stringify([
           <canvas id="led" role="img" aria-label={ui.canvas}></canvas>
           <div id="warn" class="warn" role="alertdialog" aria-labelledby="warn-t" aria-describedby="warn-d" hidden><strong id="warn-t">{ui.flashTitle}</strong><p id="warn-d"><span class="long">{ui.flashText}</span><span class="short">{ui.flashTextShort}</span></p><div class="bar"><button type="button" class="b p" id="warn-play">{ui.flashPlay}</button><button type="button" class="b" id="warn-still">{ui.flashStill}</button></div></div>
           <p id="status" class="status" role="status">{ui.loading}</p>
-          <p id="dots" class="dots" hidden></p>
+          <p id="dots" class="dotnote" hidden></p>
         </div>
         <div class="transport">
           <button type="button" id="play" class="b" disabled>{ui.pause}</button>
@@ -227,8 +227,8 @@ const jsonLd = JSON.stringify([
   .sim .vw button:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
   .sim[data-shape='matrix'] .vw { display: none; }
   /* Shown only when LED view draws fewer dots than the light has LEDs. */
-  .sim .dots { position: absolute; left: 0; right: 0; bottom: .55rem; margin: 0; text-align: center; font-size: .75rem; color: var(--mute); pointer-events: none; }
-  .sim.wait .dots { display: none; }
+  .sim .dotnote { position: absolute; left: 0; right: 0; bottom: .55rem; margin: 0; text-align: center; font-size: .75rem; color: var(--mute); pointer-events: none; }
+  .sim.wait .dotnote { display: none; }
   .sim #note, .sim .stage > noscript { grid-column: 1 / -1; }
   .sim .now { margin: .75rem 0 0; min-width: 0; display: flex; gap: .6rem; align-items: baseline; justify-content: flex-end; font-size: .8rem; color: var(--mute); white-space: nowrap; overflow: hidden; padding-left: .75rem; align-self: center; }
   .sim .now span:first-child { color: #fff; font-weight: 600; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; }
