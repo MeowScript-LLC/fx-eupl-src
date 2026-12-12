@@ -241,7 +241,7 @@ test('engine: the clock starts like a light that has been on for a while, the sa
     }
     return spread / 42;
   };
-  for (const sx of [64, 128, 192]) assert.ok(juggle(sx) > 30, `Juggle sx ${sx}: dots spread over the strip (${juggle(sx)})`);
+  for (const sx of [0, 64, 128, 192, 255]) assert.ok(juggle(sx) > 30, `Juggle sx ${sx}: dots spread over the strip (${juggle(sx)})`);
   // The same start every time: Start again and share links show the same picture.
   const run = () => { const s = new Segment(module, 60, 1, segment({ fx: 63 })); for (let f = 0; f < 30; f++) s.tick(); return [...s.pixels()].join(); };
   assert.equal(run(), run());

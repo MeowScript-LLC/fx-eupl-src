@@ -394,28 +394,28 @@ export class Player {
     if (blur) hx.filter = 'none';
     hx.globalCompositeOperation = 'source-over'; hx.globalAlpha = 1; hx.fillStyle = '#000'; hx.fillRect(0, 0, hw, hh);
     // The source of the glow: every LED as a block of its own color, the size of the LED (a strip shown
-    // as a line: the line). Without a canvas blur filter (older Safari) it is drawn into a much smaller
-    // canvas and scaled back up, which softens it about as much.
+    // as a line: the line), drawn once per frame on a canvas of the halo's size. Each glow is that canvas
+    // blurred and added. Without a canvas blur filter (older Safari) it is scaled down (averaged, so the
+    // light keeps its strength) and back up, which softens it about as much.
     const glowW = this.matrix ? pitch : Math.max(ledW, pitch * 0.7), glowH = this.matrix ? pitch : ledH * 1.15;
-    const source = (t, s) => {
-      t.imageSmoothingEnabled = line || s > q; t.imageSmoothingQuality = 'high';
-      if (this.matrix) t.drawImage(this.small, ox / s, oy / s, (pitch * cols) / s, (pitch * rows) / s);
-      else if (line) t.drawImage(this.small, ox / s, (cy - glowH / 2) / s, (pitch * cols) / s, glowH / s);
-      else for (let i = 0; i < cols; i++) t.drawImage(this.small, i, 0, 1, 1, (ox + (i + 0.5) * pitch - glowW / 2) / s, (cy - glowH / 2) / s, glowW / s, glowH / s);
-    };
+    this.glowSrc ??= document.createElement('canvas');
+    const gs = this.glowSrc, gx = (this.gctx ??= gs.getContext('2d'));
+    if (gs.width !== hw || gs.height !== hh) { gs.width = hw; gs.height = hh; }
+    gx.globalCompositeOperation = 'source-over'; gx.globalAlpha = 1; gx.fillStyle = '#000'; gx.fillRect(0, 0, hw, hh);
+    gx.imageSmoothingEnabled = line; gx.imageSmoothingQuality = 'high';
+    if (this.matrix) gx.drawImage(this.small, ox / q, oy / q, (pitch * cols) / q, (pitch * rows) / q);
+    else if (line) gx.drawImage(this.small, ox / q, (cy - glowH / 2) / q, (pitch * cols) / q, glowH / q);
+    else for (let i = 0; i < cols; i++) gx.drawImage(this.small, i, 0, 1, 1, (ox + (i + 0.5) * pitch - glowW / 2) / q, (cy - glowH / 2) / q, glowW / q, glowH / q);
     const spread = (blurPx, a) => {
-      if (blur) {
-        hx.filter = `blur(${Math.max(0.5, blurPx / q).toFixed(1)}px)`;
-        hx.globalAlpha = a; hx.globalCompositeOperation = 'lighter'; source(hx, q);
-        return;
-      }
-      const s = Math.max(q, blurPx), tw = Math.max(1, Math.ceil(cw / s)), th = Math.max(1, Math.ceil(ch / s));
+      hx.globalAlpha = a; hx.globalCompositeOperation = 'lighter';
+      if (blur) { hx.filter = `blur(${Math.max(0.5, blurPx / q).toFixed(1)}px)`; hx.drawImage(gs, 0, 0); hx.filter = 'none'; return; }
+      const s = Math.max(1, blurPx / q), tw = Math.max(1, Math.ceil(hw / s)), th = Math.max(1, Math.ceil(hh / s));
       this.soft ??= document.createElement('canvas'); const t = (this.softCtx ??= this.soft.getContext('2d'));
       if (this.soft.width !== tw || this.soft.height !== th) { this.soft.width = tw; this.soft.height = th; }
-      t.globalCompositeOperation = 'source-over'; t.globalAlpha = 1; t.fillStyle = '#000'; t.fillRect(0, 0, tw, th);
-      t.globalCompositeOperation = 'lighter'; source(t, s);
-      hx.globalAlpha = a; hx.globalCompositeOperation = 'lighter'; hx.imageSmoothingEnabled = true; hx.imageSmoothingQuality = 'high';
-      hx.drawImage(this.soft, 0, 0, (tw * s) / q, (th * s) / q);
+      t.globalCompositeOperation = 'source-over'; t.globalAlpha = 1; t.imageSmoothingEnabled = true; t.imageSmoothingQuality = 'high';
+      t.drawImage(gs, 0, 0, tw, th);
+      hx.imageSmoothingEnabled = true; hx.imageSmoothingQuality = 'high';
+      hx.drawImage(this.soft, 0, 0, tw * s, th * s);
     };
     const g1 = Math.max(this.matrix ? pitch * 0.45 : Math.max(ledH, pitch * 0.5) * 0.9, 2 * dpr), g2 = Math.max(g1 * 2.8, 6 * dpr);
     spread(g1, this.matrix ? 0.55 : 1);
@@ -426,8 +426,9 @@ export class Player {
     x.globalAlpha = 1; x.drawImage(h, 0, 0, cw, ch);
     x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
 
-    // The LEDs. Off, a faint package; lit, its color added on top of that, so a dim LED is never darker
-    // than an off one, with a hot, nearly white center that grows with brightness.
+    // The LEDs. Off, a faint package; lit, its own color, each channel never below the package (fading out
+    // as the LED gets brighter), so a dim LED keeps its color and is never darker than an off one, with a
+    // hot, nearly white center that grows with brightness.
     const OFF = this.matrix ? [16, 16, 21] : [30, 30, 37];
     let sr = 0, sg = 0, sb = 0;
     if (line) {
@@ -445,7 +446,7 @@ export class Player {
         sr += R; sg += G; sb += B;
         const cx = ox + ((i % cols) + 0.5) * pitch, cyy = this.matrix ? oy + (Math.floor(i / cols) + 0.5) * pitch : cy;
         const top = Math.max(R, G, B), f = 1 - top / 255;
-        const r = Math.min(255, R + OFF[0] * f), g = Math.min(255, G + OFF[1] * f), bl = Math.min(255, B + OFF[2] * f);
+        const r = Math.max(R, OFF[0] * f), g = Math.max(G, OFF[1] * f), bl = Math.max(B, OFF[2] * f);
         x.fillStyle = `rgb(${r | 0},${g | 0},${bl | 0})`;
         this.#box(x, cx - ledW / 2, cyy - ledH / 2, ledW, ledH, round); x.fill();
         if (top < 24) continue;
@@ -474,6 +475,8 @@ export class Player {
     const x = (this.rbx ??= this.rb.getContext('2d', { willReadFrequently: true }));
     if (!x) return;
     if (this.rb.width !== sw || this.rb.height !== sh) { this.rb.width = sw; this.rb.height = sh; }
+    // Averaged, not sampled: a thin strip or a single LED never falls between the read-back pixels.
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
     x.drawImage(c, 0, 0, sw, sh);
     const d = x.getImageData?.(0, 0, sw, sh)?.data;
     if (!d) return;

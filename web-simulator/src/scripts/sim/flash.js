@@ -19,9 +19,10 @@ export const FIELD = { w: 341, h: 256 };
 const lin = Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const K = LIMIT + 1; // hits kept per tracker: the seventh hit inside one second is over the limit
 
-/** How the light is drawn: `cols` x `rows` LEDs (a strip may wrap into rows), `px`/`py` CSS pixels
- *  from one LED to the next, `cell` square pixels that one LED stands for. Without a drawing (the test
- *  run before playing) the simulator page on a computer is assumed, where LEDs are drawn biggest. */
+/** How the light is drawn: `cols` x `rows` LEDs, `px`/`py` CSS pixels from one LED to the next, `cell`
+ *  square pixels that one LED stands for. Without a drawing (the test run before playing) a bigger light
+ *  than the page ever draws is assumed: a strip wrapped into rows of LEDs up to 60 px apart, stricter than
+ *  the one row of at most 12 px the page draws. */
 export function view(W, H, drawn = null) {
   if (drawn) return drawn;
   if (H > 1) { const p = 600 / Math.max(W, H); return { cols: W, rows: H, px: p, py: p, cell: p * p }; }
