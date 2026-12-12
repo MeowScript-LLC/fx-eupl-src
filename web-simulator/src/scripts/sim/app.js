@@ -1,4 +1,4 @@
-/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.2 */
+/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.3 */
 // The simulator page. Plain DOM, no framework. State is one look (codec.js); the address bar and the
 // outputs follow it.
 import { parseEffect, newState, withEffect, encode, decode, toWledJson, toWinLink, readHost, linkable, overlaps, parsePresets, onFlashList, hex6, LIMITS, clampInt } from './codec.js';
@@ -89,6 +89,23 @@ function paint() {
 }
 
 const shareUrl = () => `${SITE}${data.links.simulator}#${encode(st)}`;
+// Open in WLED Max: phones and tablets only. A link to this same site never opens the app (iOS and Android
+// keep it in the browser), so the button hands the look over through the app's own address, wledmax://look.
+// The app runs its own checks before anything reaches a real light. When nothing opened after a moment,
+// the page says so and points to the store.
+const onPhone = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (onPhone) { $('oa').hidden = false; $('oanote').hidden = false; }
+$('oa').addEventListener('click', () => {
+  // Left for the app: the page lost focus or was hidden (Safari first asks "Open in WLED Max?", which
+  // takes focus but keeps the page visible). Only a page that kept focus and stayed visible says so.
+  $('oamsg').textContent = ''; let left = false;
+  const away = () => { left = true; $('oamsg').textContent = ''; };
+  const hide = () => { if (document.visibilityState === 'hidden') away(); };
+  addEventListener('blur', away, { once: true }); addEventListener('pagehide', away, { once: true }); document.addEventListener('visibilitychange', hide);
+  location.href = `wledmax://look#${encode(st)}`;
+  setTimeout(() => { removeEventListener('blur', away); if (!left && document.hasFocus() && document.visibilityState === 'visible') $('oamsg').textContent = ui.openAppMissing; }, 2500);
+  setTimeout(() => document.removeEventListener('visibilitychange', hide), 60000);
+});
 function embedCode() {
   const h = st.shape === 'matrix' ? 320 : 120;
   const title = (effects.get(st.segs[0].fx)?.name || 'LED').replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[c]);
@@ -401,7 +418,7 @@ setTimeout(async () => {
     player.onlayout = ({ leds, dots }) => { $('dots').hidden = !dots; $('dots').textContent = dots ? ui.dotsNote.replace('{leds}', leds).replace('{dots}', dots) : ''; };
     setView(view);
     pageGate.attach(player); pageGate.show(st); swatch(); $('status').textContent = ''; gate();
-    for (const id of ['play', 'again', 'rnd', 'cl', 'qr', 'embcopy']) $(id).disabled = false;
+    for (const id of ['play', 'again', 'rnd', 'cl', 'oa', 'qr', 'embcopy']) $(id).disabled = false;
     sendLink(); // Copy WLED JSON waits for the same yes as the light link
     performance.mark('sim-ready');
   } catch (e) { console.error(e); $('status').textContent = ui.failed; }
