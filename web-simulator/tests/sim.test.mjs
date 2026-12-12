@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { compile, Segment, listEffects, PALETTE_OFF, START_MS, FRAME_MS } from '../src/sim/engine/engine.js';
 import { cleanText, decode, encode, newState, parseEffect, parsePresets, readColor, readHost, segment, toWinLink, toWledJson, withEffect, isWhole, overlaps, linkable, MAX_SEGS } from '../src/scripts/sim/codec.js';
-import { stripFit, averageDots, DOT_KEEP, STRIP_PITCH, DOT_PITCH, layout, mustAsk, probe, probeSend, SEND_LENGTHS, SEND_MATRICES, SEND_STRIP_ON_MATRIX, WHITE_MODES, sendRuns, compose, build, Player, Consent } from '../src/scripts/sim/player.js';
+import { stripFit, averageDots, liftColors, LIFT, DOT_KEEP, STRIP_PITCH, DOT_PITCH, layout, mustAsk, probe, probeSend, SEND_LENGTHS, SEND_MATRICES, SEND_STRIP_ON_MATRIX, WHITE_MODES, sendRuns, compose, build, Player, Consent } from '../src/scripts/sim/player.js';
 import { FlashMeter, LIMIT } from '../src/scripts/sim/flash.js';
 import { differences } from '../scripts/sim-source-gate.mjs';
 import { sourceFiles } from '../scripts/sim-source-package.mjs';
@@ -456,4 +456,21 @@ test('built pages', { skip: !built && 'needs a build' }, () => {
   const qr = readdirSync('dist/_astro').filter((f) => f.endsWith('.js') && /ECLevel|toSJIS/.test(readFileSync(`dist/_astro/${f}`, 'utf8')));
   assert.ok(qr.length && qr.every((f) => readFileSync(`dist/_astro/${f}`, 'utf8').includes('Ryan Day, MIT')), 'qrcode keeps its MIT notice');
   const hd = readFileSync('dist/_headers', 'utf8'); assert.equal((hd.match(/wasm-unsafe-eval/g) || []).length, 3, 'simulator (also under /:lang/) and embed; no translated embed yet'); assert.equal((hd.match(/frame-ancestors \*/g) || []).length, 1, 'only the embed page itself');
+});
+
+test('strip display lift: off stays off, full stays full, hue and alpha kept, never darker', () => {
+  const px = new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255, 200, 100, 0, 255, 31, 0, 31, 7, 1, 1, 1, 255]);
+  const q = liftColors(px, 5);
+  assert.deepEqual([...q.slice(0, 8)], [0, 0, 0, 255, 255, 255, 255, 255]);
+  assert.equal(q[11], 255); assert.equal(q[15], 7, 'alpha passed through');
+  assert.ok(Math.abs(q[9] / q[8] - 0.5) < 0.02 && q[10] === 0, 'channel ratio kept');
+  assert.ok(Math.abs(q[12] - 255 * (31 / 255) ** LIFT) <= 1 && q[12] === q[14] && q[13] === 0, 'dim purple lifted, still purple');
+  for (let i = 0; i < px.length; i++) if (i % 4 !== 3) assert.ok(q[i] >= px[i], 'never darker');
+});
+test('flash gate: a strip is judged as it is shown (lifted) too, not only by its raw values (verifier looks, dim range)', () => {
+  const F = new Set(data.flash);
+  for (const h of ['#v=1&s=60&g=73.199.128.26.128.128.16.0.ffa000.000000.000000.0.0.0.0.1.0.0.0.90', '#v=1&s=60&g=104.199.128.35.128.128.16.0.ffa000.000000.000000.0.0.0.0.1.0.0.0.90', '#v=1&s=60&g=104.199.128.35.128.128.16.0.ffa000.000000.000000.0.0.0.0.1.0.0.0.50']) {
+    const st = decode(h, effects); assert.ok(st, h);
+    assert.ok(mustAsk(module, effects, F, st), `${h} must ask before it plays`);
+  }
 });

@@ -94,15 +94,18 @@ export function compose(parts, b, bri, scale = 1, white = 1) {
 export function probe(module, effects, st, seconds = 6, seed = 1, drawn = null, white = 1) {
   const r = build(module, effects, st, [], () => {}, seed);
   const buf = new Uint8ClampedArray(r.W * r.H * 4), m = new FlashMeter(r.W, r.H, drawn);
+  // A strip is shown lifted (LIFT): measured both raw and as shown, the worse counts.
+  const ml = r.H === 1 ? new FlashMeter(r.W, r.H, drawn) : null;
   const frames = Math.round((seconds * 1000) / FRAME_MS);
   try {
     for (let f = 0; f < frames; f++) {
       for (const p of r.parts) p.seg?.tick(FRAME_MS);
       compose(r.parts, buf, r.bri, 1, white);
-      if (m.push(buf) > LIMIT) break;
+      const a = m.push(buf), z = ml ? ml.push(liftColors(buf, r.W)) : 0;
+      if (Math.max(a, z) > LIMIT) break;
     }
   } catch { return 99; }
-  return m.worst;
+  return Math.max(m.worst, ml?.worst ?? 0);
 }
 
 /** The test run before a look goes to a real light. A real light can be shorter or
@@ -308,7 +311,7 @@ export class Player {
     this.held = true; this.running = false;
     // One meter for the page, fed with every picture drawn, whatever look it came from. Only a new
     // size of light needs a new one; the whole light average carries on across sizes.
-    if (sized || !this.meter) { this.buf = new Uint8ClampedArray(this.W * this.H * 4); this.meter = new FlashMeter(this.W, this.H); }
+    if (sized || !this.meter) { this.buf = new Uint8ClampedArray(this.W * this.H * 4); this.meter = new FlashMeter(this.W, this.H); this.meterL = new FlashMeter(this.W, this.H); this.wholeL = new FlashMeter(1, 1); }
     this.whole ??= new FlashMeter(1, 1);
     for (const p of this.parts) { try { p.seg?.tick(FRAME_MS); } catch (e) { p.seg = null; this.error = e; this.onerror?.(e); } }
   }
@@ -319,7 +322,7 @@ export class Player {
    *  so the switch away from it counts as a change. */
   set flashOk(v) {
     const now = performance.now();
-    if (this.ok && !v && now - this.okSince >= OK_HOLD_MS) { this.meter?.reset(true); this.whole?.reset(true); this.screen?.reset(true); }
+    if (this.ok && !v && now - this.okSince >= OK_HOLD_MS) { this.meter?.reset(true); this.whole?.reset(true); this.meterL?.reset(true); this.wholeL?.reset(true); this.screen?.reset(true); }
     if (v && !this.ok) this.okSince = now;
     this.ok = Boolean(v);
   }
@@ -373,7 +376,15 @@ export class Player {
     for (let i = 0; i < n * 4; i += 4) { r += lin(p[i]); g += lin(p[i + 1]); bl += lin(p[i + 2]); }
     const back = (v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
     this.whole ??= new FlashMeter(1, 1);
-    const over = Math.max(this.meter.push(p, t), this.whole.push(new Uint8ClampedArray([back(r / n), back(g / n), back(bl / n), 255]), t)) > LIMIT;
+    let worst = Math.max(this.meter.push(p, t), this.whole.push(new Uint8ClampedArray([back(r / n), back(g / n), back(bl / n), 255]), t));
+    // A strip is shown lifted (LIFT): it is measured as shown too, and the worse of the two counts.
+    if (!this.matrix) {
+      const q = liftColors(p, n); let lr = 0, lg = 0, lb = 0;
+      for (let i = 0; i < n * 4; i += 4) { lr += lin(q[i]); lg += lin(q[i + 1]); lb += lin(q[i + 2]); }
+      this.meterL ??= new FlashMeter(this.W, this.H); this.wholeL ??= new FlashMeter(1, 1);
+      worst = Math.max(worst, this.meterL.push(q, t), this.wholeL.push(new Uint8ClampedArray([back(lr / n), back(lg / n), back(lb / n), 255]), t));
+    }
+    const over = worst > LIMIT;
     if (over && !this.flashOk && !this.held) {
       // Stop and go black at once; what happens next is up to the page (onflash shows the warning).
       this.running = false; this.held = true;
@@ -411,7 +422,8 @@ export class Player {
     // pinch zoom of the page itself comes from visualViewport.
     const zoom = (this.magnify ? Math.max(1, 1024 / Math.max(1, c.clientWidth), 768 / Math.max(1, c.clientHeight)) : 1) * (globalThis.visualViewport?.scale ?? 1);
     this.zoom = zoom;
-    this.meter?.setView({ cols, rows, px: (ledPitch / dpr) * zoom, py: (rowH / dpr) * zoom, cell: ((ledPitch / dpr) * zoom) ** 2 });
+    const view = { cols, rows, px: (ledPitch / dpr) * zoom, py: (rowH / dpr) * zoom, cell: ((ledPitch / dpr) * zoom) ** 2 };
+    this.meter?.setView(view); this.meterL?.setView(view);
     const ox = this.matrix ? (cw - pitch * cols) / 2 : (cw - len) / 2, oy = (ch - pitch * rows) / 2, cy = ch / 2;
     // What is drawn: the light itself, or in LED view the averaged dots.
     const dw = D < cols && strip ? D : cols;
