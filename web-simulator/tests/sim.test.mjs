@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { compile, Segment, listEffects, PALETTE_OFF, START_MS, FRAME_MS } from '../src/sim/engine/engine.js';
 import { cleanText, decode, encode, newState, parseEffect, parsePresets, readColor, readHost, segment, toWinLink, toWledJson, withEffect, isWhole, overlaps, linkable, MAX_SEGS } from '../src/scripts/sim/codec.js';
-import { stripFit, averageDots, STRIP_PITCH, DOT_PITCH, layout, mustAsk, probe, probeSend, SEND_LENGTHS, SEND_MATRICES, SEND_STRIP_ON_MATRIX, WHITE_MODES, sendRuns, compose, build, Player, Consent } from '../src/scripts/sim/player.js';
+import { stripFit, averageDots, DOT_KEEP, STRIP_PITCH, DOT_PITCH, layout, mustAsk, probe, probeSend, SEND_LENGTHS, SEND_MATRICES, SEND_STRIP_ON_MATRIX, WHITE_MODES, sendRuns, compose, build, Player, Consent } from '../src/scripts/sim/player.js';
 import { FlashMeter, LIMIT } from '../src/scripts/sim/flash.js';
 import { differences } from '../scripts/sim-source-gate.mjs';
 import { sourceFiles } from '../scripts/sim-source-package.mjs';
@@ -281,11 +281,35 @@ test('strip on screen: one row, natural size, LED view keeps dots apart and aver
   const d = averageDots(solid, 600, 66);
   assert.equal(d.length, 66 * 4); for (let i = 0; i < 66; i++) assert.deepEqual([...d.slice(i * 4, i * 4 + 4)], [200, 40, 90, 255]);
   const two = new Uint8ClampedArray([255, 255, 255, 255, 0, 0, 0, 255]);
-  assert.deepEqual([...averageDots(two, 2, 1)], [188, 188, 188, 255]);
+  assert.deepEqual([...averageDots(two, 2, 1)], [225, 225, 225, 255]); // 3/4 of the brightest LED's light, not the average (188)
   // the view never depends on the screen: the player keeps what the visitor picked
   const src = readFileSync('src/scripts/sim/player.js', 'utf8');
   assert.match(src, /const D = !strip \? cols : lineView \? cols : fit\.dots;/);
   assert.match(src, /setStripView\(v\) \{ this\.view = v === 'line' \? 'line' : 'led'; this\.draw\(\); \}/);
+});
+test('LED view: single lit LEDs stay clearly visible dots when many LEDs share a dot (Juggle, 600 LEDs, phone)', () => {
+  const st = newState({ n: 600, segs: [withEffect(segment(), effects.get(64))] });
+  const { parts, W } = build(module, effects, st);
+  const buf = new Uint8ClampedArray(W * 4), { dots } = stripFit(600, 330);
+  assert.equal(dots, 66);
+  const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  let fewest = Infinity;
+  for (let f = 0; f < 84; f++) {
+    parts[0].seg.tick(); compose(parts, buf, st.bri);
+    const d = averageDots(buf, 600, dots);
+    // in every channel a dot keeps at least 3/4 of the light of the brightest LED it covers
+    for (let j = 0; j < dots; j++) {
+      const a = Math.floor((j * 600) / dots), z = Math.ceil(((j + 1) * 600) / dots);
+      for (let c = 0; c < 3; c++) for (let i = a; i < z; i++) assert.ok(lin(d[j * 4 + c]) >= DOT_KEEP * lin(buf[i * 4 + c]) - 0.003, `frame ${f} dot ${j} channel ${c}`);
+    }
+    // a bright LED (a Juggle ball) makes a bright dot; the plain average of its 9 or so LEDs would be dim
+    for (let i = 0; i < 600; i++) {
+      if (Math.max(buf[i * 4], buf[i * 4 + 1], buf[i * 4 + 2]) < 200) continue;
+      const j = Math.min(dots - 1, Math.floor((i * dots) / 600));
+      fewest = Math.min(fewest, Math.max(d[j * 4], d[j * 4 + 1], d[j * 4 + 2]));
+    }
+  }
+  assert.ok(fewest >= 170 && fewest < Infinity, `every Juggle ball is a clearly visible dot (dimmest ${fewest})`);
 });
 test('palettes: every id has a source row, the ten are off', () => {
   const rows = readFileSync('tools/sim-engine/palettes.tsv', 'utf8').trim().split('\n').slice(1).map((l) => l.split('\t'));

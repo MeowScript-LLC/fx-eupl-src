@@ -250,18 +250,20 @@ export function stripFit(n, room) {
 const LIN = Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const SRGB = (v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
 /** `d` dots from the `n` LEDs of an RGBA strip: each dot the average light of the stretch of strip it stands
- *  for (n / d LEDs, the LEDs at its ends counted by the part of them inside it), so every dot is even. */
+ *  for (n / d LEDs, the LEDs at its ends counted by the part of them inside it), so every dot is even. In each
+ *  channel a dot keeps at least 3/4 of the brightest LED it covers (never more than that LED), so a single lit
+ *  LED among dark ones (Juggle, Sparkle) stays a clearly visible dot. */
+export const DOT_KEEP = 0.75;
 export function averageDots(px, n, d) {
   const out = new Uint8ClampedArray(d * 4), span = n / d;
   for (let j = 0; j < d; j++) {
-    const a = j * span, z = (j + 1) * span;
-    let r = 0, g = 0, bl = 0;
+    const a = j * span, z = (j + 1) * span, sum = [0, 0, 0], top = [0, 0, 0];
     for (let i = Math.floor(a); i < Math.min(n, Math.ceil(z)); i++) {
       const w = Math.min(z, i + 1) - Math.max(a, i);
-      r += w * LIN[px[i * 4]]; g += w * LIN[px[i * 4 + 1]]; bl += w * LIN[px[i * 4 + 2]];
+      for (let c = 0; c < 3; c++) { const v = LIN[px[i * 4 + c]]; sum[c] += w * v; if (v > top[c]) top[c] = v; }
     }
-    const o = j * 4;
-    out[o] = SRGB(r / span); out[o + 1] = SRGB(g / span); out[o + 2] = SRGB(bl / span); out[o + 3] = 255;
+    for (let c = 0; c < 3; c++) out[j * 4 + c] = SRGB(Math.max(sum[c] / span, DOT_KEEP * top[c]));
+    out[j * 4 + 3] = 255;
   }
   return out;
 }

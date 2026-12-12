@@ -359,16 +359,14 @@ const fromOutside = oncePer(1000, (hash) => {
 addEventListener('hashchange', () => { clearTimeout(hashTimer); outsideWaiting = true; fromOutside(location.hash); });
 
 // ---------- LED view or Line view of a strip ----------
-const VIEW_KEY = 'meowscript-sim-view';
-function savedView() { try { return localStorage.getItem(VIEW_KEY) === 'line' ? 'line' : 'led'; } catch { return 'led'; } }
-let view = savedView(); // read once; afterwards the visitor's clicks decide, also when storage is blocked
-function setView(v, save = false) {
+// LED view on every visit; a click changes it for the rest of this visit (kept in memory only).
+let view = 'led';
+function setView(v) {
   view = v === 'line' ? 'line' : 'led';
   for (const b of document.querySelectorAll('#vw button')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
   player?.setStripView(view);
-  if (save) { try { localStorage.setItem(VIEW_KEY, view === 'line' ? 'line' : 'led'); } catch { /* not kept: private window or blocked storage */ } }
 }
-for (const b of document.querySelectorAll('#vw button')) b.addEventListener('click', () => setView(b.dataset.view, true));
+for (const b of document.querySelectorAll('#vw button')) b.addEventListener('click', () => setView(b.dataset.view));
 setView(view);
 
 fillEffects(); paint(); outputs();
@@ -390,7 +388,7 @@ setTimeout(async () => {
       stage.style.setProperty('--glow-a', (0.08 + 0.5 * Math.min(1, top / 140)).toFixed(3));
     };
     player.onflash = () => { pageGate.ask(); gate(); };
-    // LED view or Line view, the visitor's own choice, remembered on this device when the browser allows it.
+    // LED view or Line view, the visitor's own choice for this visit.
     player.onlayout = ({ leds, dots }) => { $('dots').hidden = !dots; $('dots').textContent = dots ? ui.dotsNote.replace('{leds}', leds).replace('{dots}', dots) : ''; };
     setView(view);
     pageGate.attach(player); pageGate.show(st); swatch(); $('status').textContent = ''; gate();
