@@ -509,12 +509,41 @@ export class Player {
     const OFF = this.matrix ? [16, 16, 21] : [30, 30, 37];
     let sr = 0, sg = 0, sb = 0;
     if (line) {
-      // One line of light: the off line, the LEDs added on top side by side (each pixel the mix of the
-      // LEDs it covers), and once more in a thin middle band: the hot center of the light.
-      x.fillStyle = `rgb(${OFF})`; x.fillRect(ox, cy - ledH / 2, len, ledH);
+      // One line of light, as a COB strip looks: the off line, then the LEDs side by side (each pixel the mix
+      // of the LEDs it covers), even across the line and softening toward its edges, a little brighter in
+      // the middle. No hard bands: the light goes through a smooth top to bottom profile.
+      const offG = x.createLinearGradient(0, cy - ledH / 2, 0, cy + ledH / 2);
+      offG.addColorStop(0, `rgba(${OFF},0)`); offG.addColorStop(0.3, `rgb(${OFF})`); offG.addColorStop(0.7, `rgb(${OFF})`); offG.addColorStop(1, `rgba(${OFF},0)`);
+      x.fillStyle = offG; x.fillRect(ox, cy - ledH / 2, len, ledH);
+      const lw = Math.max(1, Math.ceil(len)), lh = Math.max(1, Math.ceil(ledH));
+      this.lineC ??= document.createElement('canvas');
+      const lc = this.lineC, lx = (this.lineX ??= lc.getContext('2d'));
+      if (lc.width !== lw || lc.height !== lh) { lc.width = lw; lc.height = lh; this.lineMask = null; }
+      if (!this.lineMask) {
+        const gr = lx.createLinearGradient(0, 0, 0, lh);
+        gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.3, 'rgba(0,0,0,1)'); gr.addColorStop(0.7, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        this.lineMask = gr;
+      }
+      lx.globalCompositeOperation = 'source-over'; lx.globalAlpha = 1; lx.clearRect(0, 0, lw, lh);
+      lx.imageSmoothingEnabled = true; lx.imageSmoothingQuality = 'high';
+      lx.drawImage(this.small, 0, 0, lw, lh);
+      lx.globalCompositeOperation = 'destination-in'; lx.fillStyle = this.lineMask; lx.fillRect(0, 0, lw, lh);
       x.globalCompositeOperation = 'lighter'; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
-      x.drawImage(this.small, ox, cy - ledH / 2, len, ledH);
-      x.globalAlpha = 0.6; x.drawImage(this.small, ox, cy - ledH * 0.18, len, ledH * 0.36); x.globalAlpha = 1;
+      x.drawImage(lc, ox, cy - ledH / 2, len, ledH);
+      // the brighter middle: the same light again, fading out smoothly to both edges (no edge of its own)
+      this.lineC2 ??= document.createElement('canvas');
+      const lc2 = this.lineC2, lx2 = (this.lineX2 ??= lc2.getContext('2d'));
+      if (lc2.width !== lw || lc2.height !== lh) { lc2.width = lw; lc2.height = lh; this.lineMask2 = null; }
+      if (!this.lineMask2) {
+        const g2 = lx2.createLinearGradient(0, 0, 0, lh);
+        g2.addColorStop(0.1, 'rgba(0,0,0,0)'); g2.addColorStop(0.5, 'rgba(0,0,0,1)'); g2.addColorStop(0.9, 'rgba(0,0,0,0)');
+        this.lineMask2 = g2;
+      }
+      lx2.globalCompositeOperation = 'source-over'; lx2.clearRect(0, 0, lw, lh);
+      lx2.imageSmoothingEnabled = true; lx2.imageSmoothingQuality = 'high';
+      lx2.drawImage(this.small, 0, 0, lw, lh);
+      lx2.globalCompositeOperation = 'destination-in'; lx2.fillStyle = this.lineMask2; lx2.fillRect(0, 0, lw, lh);
+      x.globalAlpha = 0.45; x.drawImage(lc2, ox, cy - ledH / 2, len, ledH); x.globalAlpha = 1;
       x.globalCompositeOperation = 'source-over';
       for (let i = 0; i < n * 4; i += 4) { sr += b[i]; sg += b[i + 1]; sb += b[i + 2]; }
     } else {
