@@ -237,8 +237,30 @@ export class PageGate {
   }
 }
 
-/** Largest distance between two strip LEDs on screen, in CSS pixels. */
-export const STRIP_PITCH = 12;
+/** Strip on screen, in CSS pixels: LEDs this far apart at most, a short strip at least STRIP_MIN_W wide
+ *  (LEDs up to STRIP_PITCH_MAX apart), dots in LED view at least DOT_PITCH apart (a 3.5 px dot and a gap). */
+export const STRIP_PITCH = 12, STRIP_MIN_W = 320, STRIP_PITCH_MAX = 24, DOT_PITCH = 5;
+/** Width of a strip of `n` LEDs in `room` CSS pixels, and how many dots LED view draws (n, or fewer when
+ *  that many do not fit DOT_PITCH apart). Depends only on the room and the light, never on the view. */
+export function stripFit(n, room) {
+  const want = Math.max(n * STRIP_PITCH, Math.min(STRIP_MIN_W, n * STRIP_PITCH_MAX));
+  const width = Math.max(1, Math.min(room, want));
+  return { width, dots: Math.max(1, Math.min(n, Math.floor(width / DOT_PITCH))) };
+}
+const LIN = Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+const SRGB = (v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+/** `d` dots from the `n` LEDs of an RGBA strip: each dot the average light of the LEDs it stands for. */
+export function averageDots(px, n, d) {
+  const out = new Uint8ClampedArray(d * 4);
+  for (let j = 0; j < d; j++) {
+    const a = Math.floor((j * n) / d), z = Math.max(a + 1, Math.floor(((j + 1) * n) / d));
+    let r = 0, g = 0, bl = 0;
+    for (let i = a; i < z; i++) { r += LIN[px[i * 4]]; g += LIN[px[i * 4 + 1]]; bl += LIN[px[i * 4 + 2]]; }
+    const k = z - a, o = j * 4;
+    out[o] = SRGB(r / k); out[o + 1] = SRGB(g / k); out[o + 2] = SRGB(bl / k); out[o + 3] = 255;
+  }
+  return out;
+}
 export const FADE_MS = 800;
 export const OK_HOLD_MS = 1000;
 export class Player {
@@ -249,6 +271,7 @@ export class Player {
     this.small = document.createElement('canvas'); this.sctx = this.small.getContext('2d');
     this.running = false; this.visible = true; this.acc = 0; this.last = 0; this.error = null;
     this.held = true; this.fade = -1; this.ok = false; this.okSince = 0; this.magnify = false;
+    this.view = 'led'; this.dots = 0; this.onlayout = null; // onlayout({ leds, dots }): dots > 0 when LED view averages
     this.onerror = null; this.onpaint = null; // onpaint([r, g, b]): average color of each drawn picture
     this.ro = new ResizeObserver(() => this.draw()); this.ro.observe(canvas);
     this.io = new IntersectionObserver((e) => { this.visible = e[e.length - 1].isIntersecting; this.#kick(); }); this.io.observe(canvas);
@@ -346,41 +369,53 @@ export class Player {
     if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
     x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
     x.fillStyle = '#050507'; x.fillRect(0, 0, cw, ch);
-    // A strip is always one row, as on a wall. Its LEDs are at most STRIP_PITCH CSS pixels apart (a strip
-    // of 60 LEDs per meter at a natural size on a computer) and shrink to fit on narrower screens. When
-    // they get too small to tell apart, they merge into one line of light.
+    // A strip is always one row, as on a wall, centered: LEDs STRIP_PITCH CSS pixels apart (60 LEDs per
+    // meter at a natural size on a computer), a short strip at least STRIP_MIN_W wide, all of it shrunk to fit
+    // a narrower screen. Two views, picked by the visitor and never changed by the size of the screen or the
+    // light: LED view draws dots (when there are more LEDs than fit as dots, each dot is the average of the
+    // LEDs it stands for), Line view one continuous line.
     const cols = this.W, rows = this.H, n = this.W * this.H, b = this.buf;
+    const strip = !this.matrix, lineView = strip && this.view === 'line';
     // Room around the light, smaller on a small canvas (an embed can be only a few dozen pixels tall).
     const pad = Math.min((this.matrix ? 14 : 18) * dpr, ch * 0.15, cw * 0.04);
-    const pitch = Math.max(0.05, this.matrix ? Math.min((cw - 2 * pad) / cols, (ch - 2 * pad) / rows) : Math.min(STRIP_PITCH * dpr, (cw - 2 * pad) / cols));
+    const fit = stripFit(cols, (cw - 2 * pad) / dpr);
+    const D = !strip ? cols : lineView ? cols : fit.dots; // units drawn across
+    const len = fit.width * dpr; // strip length on screen
+    const pitch = Math.max(0.05, this.matrix ? Math.min((cw - 2 * pad) / cols, (ch - 2 * pad) / rows) : len / D);
+    const ledPitch = this.matrix ? pitch : len / cols; // from one LED of the light to the next
     // Height of the band the meter counts for one strip LED: the LED with its glow.
-    const rowH = this.matrix ? pitch : Math.min(pitch * 5, ch - 2 * pad);
+    const rowH = this.matrix ? pitch : Math.min(ledPitch * 5, ch - 2 * pad);
     // The LED meter measures the light as it is drawn here (window and area in CSS pixels).
     // 12: the picture can be bigger on screen than in this page. The embed (magnify) assumes it may be
     // scaled up to fill a 1024 x 768 screen, as the page around it can scale or zoom the frame unseen;
     // pinch zoom of the page itself comes from visualViewport.
     const zoom = (this.magnify ? Math.max(1, 1024 / Math.max(1, c.clientWidth), 768 / Math.max(1, c.clientHeight)) : 1) * (globalThis.visualViewport?.scale ?? 1);
     this.zoom = zoom;
-    this.meter?.setView({ cols, rows, px: (pitch / dpr) * zoom, py: (rowH / dpr) * zoom, cell: ((pitch / dpr) * zoom) ** 2 });
-    const ox = (cw - pitch * cols) / 2, oy = (ch - pitch * rows) / 2, cy = ch / 2;
-    if (this.small.width !== cols || this.small.height !== rows) { this.small.width = cols; this.small.height = rows; }
-    const img = this.sctx.createImageData(cols, rows);
-    img.data.set(b.subarray(0, Math.min(b.length, img.data.length)));
+    this.meter?.setView({ cols, rows, px: (ledPitch / dpr) * zoom, py: (rowH / dpr) * zoom, cell: ((ledPitch / dpr) * zoom) ** 2 });
+    const ox = this.matrix ? (cw - pitch * cols) / 2 : (cw - len) / 2, oy = (ch - pitch * rows) / 2, cy = ch / 2;
+    // What is drawn: the light itself, or in LED view the averaged dots.
+    const shown = D < cols && strip ? averageDots(b, cols, D) : b;
+    const dw = D < cols && strip ? D : cols;
+    if (this.small.width !== dw || this.small.height !== rows) { this.small.width = dw; this.small.height = rows; }
+    const img = this.sctx.createImageData(dw, rows);
+    img.data.set(shown.subarray(0, Math.min(shown.length, img.data.length)));
     this.sctx.putImageData(img, 0, 0);
+    const dots = strip && !lineView && D < cols ? D : 0;
+    if (dots !== this.dots) { this.dots = dots; this.onlayout?.({ leds: cols, dots }); }
 
     // Strip LEDs: a square package about half the pitch (a 5050 LED on a 60 per meter strip is a third),
-    // never thinner than 3 CSS pixels; below 4 CSS pixels of pitch the LEDs merge into a line.
-    const line = !this.matrix && pitch < 4 * dpr;
-    // Closely spaced LEDs take more of the pitch, so a long strip on a small screen still reads as light.
-    const fill = 0.56 + 0.2 * Math.min(1, Math.max(0, (10 * dpr - pitch) / (6 * dpr)));
-    const ledW = this.matrix ? pitch * 0.78 : line ? pitch * cols : pitch * fill;
-    const ledH = this.matrix ? ledW : Math.max(pitch * fill, 3 * dpr);
-    const bandH = Math.max(ledH + 3 * dpr, pitch * 0.92);
+    // more of it when the dots are close, never thinner than 3 CSS pixels. The line: 5 CSS pixels.
+    const line = lineView;
+    const fill = 0.56 + 0.14 * Math.min(1, Math.max(0, (10 * dpr - pitch) / (5 * dpr)));
+    const ledW = this.matrix ? pitch * 0.78 : line ? len : pitch * fill;
+    const ledH = this.matrix ? ledW : line ? 5 * dpr : Math.max(pitch * fill, 3 * dpr);
+    const bandH = Math.max(ledH + 3 * dpr, Math.min(ledPitch, STRIP_PITCH * dpr) * 0.92);
 
     // The strip itself: a dark band the LEDs sit on.
-    if (!this.matrix) {
+    if (strip) {
+      const edge = Math.max(Math.min(pitch, STRIP_PITCH * dpr) * 0.25, 2 * dpr);
       x.fillStyle = '#101015';
-      this.#box(x, ox - Math.max(pitch * 0.25, 2 * dpr), cy - bandH / 2, pitch * cols + 2 * Math.max(pitch * 0.25, 2 * dpr), bandH, Math.min(bandH * 0.2, 3 * dpr)); x.fill();
+      this.#box(x, ox - edge, cy - bandH / 2, len + 2 * edge, bandH, Math.min(bandH * 0.2, 3 * dpr)); x.fill();
     }
 
     // Light around each LED: the LEDs at their own size, blurred on a half size canvas and added on top,
@@ -404,8 +439,8 @@ export class Player {
     gx.globalCompositeOperation = 'source-over'; gx.globalAlpha = 1; gx.fillStyle = '#000'; gx.fillRect(0, 0, hw, hh);
     gx.imageSmoothingEnabled = line; gx.imageSmoothingQuality = 'high';
     if (this.matrix) gx.drawImage(this.small, ox / q, oy / q, (pitch * cols) / q, (pitch * rows) / q);
-    else if (line) gx.drawImage(this.small, ox / q, (cy - glowH / 2) / q, (pitch * cols) / q, glowH / q);
-    else for (let i = 0; i < cols; i++) gx.drawImage(this.small, i, 0, 1, 1, (ox + (i + 0.5) * pitch - glowW / 2) / q, (cy - glowH / 2) / q, glowW / q, glowH / q);
+    else if (line) gx.drawImage(this.small, ox / q, (cy - glowH / 2) / q, len / q, glowH / q);
+    else for (let i = 0; i < dw; i++) gx.drawImage(this.small, i, 0, 1, 1, (ox + (i + 0.5) * pitch - glowW / 2) / q, (cy - glowH / 2) / q, glowW / q, glowH / q);
     const spread = (blurPx, a) => {
       hx.globalAlpha = a; hx.globalCompositeOperation = 'lighter';
       if (blur) { hx.filter = `blur(${Math.max(0.5, blurPx / q).toFixed(1)}px)`; hx.drawImage(gs, 0, 0); hx.filter = 'none'; return; }
@@ -417,7 +452,7 @@ export class Player {
       hx.imageSmoothingEnabled = true; hx.imageSmoothingQuality = 'high';
       hx.drawImage(this.soft, 0, 0, tw * s, th * s);
     };
-    const g1 = Math.max(this.matrix ? pitch * 0.45 : Math.max(ledH, pitch * 0.5) * 0.9, 2 * dpr), g2 = Math.max(g1 * 2.8, 6 * dpr);
+    const g1 = Math.max(this.matrix ? pitch * 0.45 : Math.max(ledH, Math.min(pitch, STRIP_PITCH * dpr) * 0.5) * 0.9, 2 * dpr), g2 = Math.max(g1 * 2.8, 6 * dpr);
     spread(g1, this.matrix ? 0.55 : 1);
     spread(g2, this.matrix ? 0.25 : 0.55);
     if (blur) hx.filter = 'none';
@@ -432,19 +467,20 @@ export class Player {
     const OFF = this.matrix ? [16, 16, 21] : [30, 30, 37];
     let sr = 0, sg = 0, sb = 0;
     if (line) {
-      // One line of light: the off line, then the LEDs added on top, side by side (each pixel the mix
-      // of the LEDs it covers).
-      x.fillStyle = `rgb(${OFF})`; x.fillRect(ox, cy - ledH / 2, pitch * cols, ledH);
-      x.globalCompositeOperation = 'lighter'; x.imageSmoothingEnabled = true;
-      x.drawImage(this.small, ox, cy - ledH / 2, pitch * cols, ledH);
+      // One line of light: the off line, the LEDs added on top side by side (each pixel the mix of the
+      // LEDs it covers), and once more in a thin middle band: the hot center of the light.
+      x.fillStyle = `rgb(${OFF})`; x.fillRect(ox, cy - ledH / 2, len, ledH);
+      x.globalCompositeOperation = 'lighter'; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+      x.drawImage(this.small, ox, cy - ledH / 2, len, ledH);
+      x.globalAlpha = 0.6; x.drawImage(this.small, ox, cy - ledH * 0.18, len, ledH * 0.36); x.globalAlpha = 1;
       x.globalCompositeOperation = 'source-over';
       for (let i = 0; i < n * 4; i += 4) { sr += b[i]; sg += b[i + 1]; sb += b[i + 2]; }
     } else {
       const round = ledW * (this.matrix ? 0.22 : 0.25);
-      for (let i = 0; i < n; i++) {
-        const o = i * 4, R = b[o], G = b[o + 1], B = b[o + 2];
-        sr += R; sg += G; sb += B;
-        const cx = ox + ((i % cols) + 0.5) * pitch, cyy = this.matrix ? oy + (Math.floor(i / cols) + 0.5) * pitch : cy;
+      for (let i = 0; i < n * 4; i += 4) { sr += b[i]; sg += b[i + 1]; sb += b[i + 2]; }
+      for (let i = 0; i < dw * rows; i++) {
+        const o = i * 4, R = shown[o], G = shown[o + 1], B = shown[o + 2];
+        const cx = ox + ((i % dw) + 0.5) * pitch, cyy = this.matrix ? oy + (Math.floor(i / cols) + 0.5) * pitch : cy;
         const top = Math.max(R, G, B), f = 1 - top / 255;
         const r = Math.max(R, OFF[0] * f), g = Math.max(G, OFF[1] * f), bl = Math.max(B, OFF[2] * f);
         x.fillStyle = `rgb(${r | 0},${g | 0},${bl | 0})`;
@@ -494,6 +530,9 @@ export class Player {
     x.beginPath();
     if (x.roundRect) x.roundRect(l, t, w, hgt, r); else x.rect(l, t, w, hgt);
   }
+
+  /** How a strip is drawn: 'led' (dots, the default) or 'line'. Only the visitor changes it. */
+  setStripView(v) { this.view = v === 'line' ? 'line' : 'led'; this.draw(); }
 
   play() { if (this.held) return; this.running = true; this.#kick(); }
   pause() { this.running = false; }

@@ -18,6 +18,7 @@ export const ui = {
   canvas: 'LED preview', loading: 'Loading effects', failed: 'The effects could not be loaded. Check your connection and reload the page.',
   noscript: 'The live preview needs JavaScript. The list of effects and the answers below work without it.',
   play: 'Play', pause: 'Pause', surprise: 'Surprise me', restart: 'Start again',
+  viewGroup: 'How the strip is drawn', viewLed: 'LED view', viewLine: 'Line view', dotsNote: '{leds} LEDs, shown as {dots} dots',
   shape: 'Light', strip: 'Strip', matrix: 'Matrix', leds: 'LEDs', width: 'Width', height: 'Height',
   segment: 'Segment', effect: 'Effect', find: 'Find an effect', groupBoth: 'Strip and matrix', groupMatrix: 'Matrix only', groupSound: 'Reacts to sound',
   noMatch: 'No effect has that name', palette: 'Palette', colors: 'Colors', color1: 'Color 1', color2: 'Color 2', color3: 'Color 3',

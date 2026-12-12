@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { compile, Segment, listEffects, PALETTE_OFF, START_MS, FRAME_MS } from '../src/sim/engine/engine.js';
 import { cleanText, decode, encode, newState, parseEffect, parsePresets, readColor, readHost, segment, toWinLink, toWledJson, withEffect, isWhole, overlaps, linkable, MAX_SEGS } from '../src/scripts/sim/codec.js';
-import { layout, mustAsk, probe, probeSend, SEND_LENGTHS, SEND_MATRICES, SEND_STRIP_ON_MATRIX, WHITE_MODES, sendRuns, compose, build, Player, Consent } from '../src/scripts/sim/player.js';
+import { stripFit, averageDots, STRIP_PITCH, DOT_PITCH, layout, mustAsk, probe, probeSend, SEND_LENGTHS, SEND_MATRICES, SEND_STRIP_ON_MATRIX, WHITE_MODES, sendRuns, compose, build, Player, Consent } from '../src/scripts/sim/player.js';
 import { FlashMeter, LIMIT } from '../src/scripts/sim/flash.js';
 import { differences } from '../scripts/sim-source-gate.mjs';
 import { sourceFiles } from '../scripts/sim-source-package.mjs';
@@ -266,6 +266,26 @@ test('engine: the light has exactly the LEDs shown (SEGLEN is the LED count)', (
       assert.ok(seen.has(0) && seen.has(n - 1), `fx ${fx} on ${n} LEDs reaches both ends`);
     }
   }
+});
+test('strip on screen: one row, natural size, LED view keeps dots apart and averages, the same for both views', () => {
+  assert.deepEqual(stripFit(60, 1100), { width: 60 * STRIP_PITCH, dots: 60 }); // 60 LEDs per meter, centered
+  assert.equal(stripFit(10, 1100).width, 240); // a short strip is not tiny
+  assert.deepEqual(stripFit(600, 330), { width: 330, dots: 66 }); // 600 LEDs on a phone: 66 dots
+  for (let n = 1; n <= 1024; n += 7) for (const room of [120, 330, 700, 1100, 1800]) {
+    const f = stripFit(n, room);
+    assert.ok(f.width <= room && f.dots >= 1 && f.dots <= n, `${n} in ${room}`);
+    if (f.dots < n) assert.ok(f.width / f.dots >= DOT_PITCH && f.width / (f.dots + 1) < DOT_PITCH, `${n} in ${room}: as many dots as fit`);
+  }
+  // each dot is the average light of its LEDs: a solid color stays the same, full and off give the mid light
+  const solid = new Uint8ClampedArray(600 * 4).map((_, i) => [200, 40, 90, 255][i % 4]);
+  const d = averageDots(solid, 600, 66);
+  assert.equal(d.length, 66 * 4); for (let i = 0; i < 66; i++) assert.deepEqual([...d.slice(i * 4, i * 4 + 4)], [200, 40, 90, 255]);
+  const two = new Uint8ClampedArray([255, 255, 255, 255, 0, 0, 0, 255]);
+  assert.deepEqual([...averageDots(two, 2, 1)], [188, 188, 188, 255]);
+  // the view never depends on the screen: the player keeps what the visitor picked
+  const src = readFileSync('src/scripts/sim/player.js', 'utf8');
+  assert.match(src, /const D = !strip \? cols : lineView \? cols : fit\.dots;/);
+  assert.match(src, /setStripView\(v\) \{ this\.view = v === 'line' \? 'line' : 'led'; this\.draw\(\); \}/);
 });
 test('palettes: every id has a source row, the ten are off', () => {
   const rows = readFileSync('tools/sim-engine/palettes.tsv', 'utf8').trim().split('\n').slice(1).map((l) => l.split('\t'));

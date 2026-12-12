@@ -546,7 +546,11 @@ test('the simulator and the embed show the warning on load and keep the answer i
   for (const f of ['src/scripts/sim/app.js', 'src/scripts/sim/embed.js']) {
     const c = readFileSync(f, 'utf8');
     assert.match(c, /new PageGate\(/, f); assert.match(c, /\$\('warn'\)\.hidden = (false|STILL);/, f);
-    assert.doesNotMatch(c, /localStorage|sessionStorage|indexedDB|document\.cookie/, f);
+    // The one thing the simulator keeps on the device is the strip view the visitor picked (LED view or
+    // Line view, listed in the privacy policy). The answer to the warning is never stored.
+    const rest = c.replace(/localStorage\.(getItem|setItem)\(VIEW_KEY(, v)?\)/g, '');
+    if (f.endsWith('app.js')) assert.match(c, /const VIEW_KEY = 'meowscript-sim-view';/);
+    assert.doesNotMatch(rest, /localStorage|sessionStorage|indexedDB|document\.cookie/, f);
   }
   const page = readFileSync('src/components/sim/SimulatorPage.astro', 'utf8');
   assert.match(page, /\.sim \.warn \{ position: absolute; inset: 0; z-index: 2; background: #0a0a0b;/, 'opaque overlay over the whole picture');
