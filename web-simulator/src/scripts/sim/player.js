@@ -311,7 +311,8 @@ export class Player {
     this.held = true; this.running = false;
     // One meter for the page, fed with every picture drawn, whatever look it came from. Only a new
     // size of light needs a new one; the whole light average carries on across sizes.
-    if (sized || !this.meter) { this.buf = new Uint8ClampedArray(this.W * this.H * 4); this.meter = new FlashMeter(this.W, this.H); this.meterL = new FlashMeter(this.W, this.H); this.wholeL = new FlashMeter(1, 1); }
+    if (sized || !this.meter) { this.buf = new Uint8ClampedArray(this.W * this.H * 4); this.meter = new FlashMeter(this.W, this.H); this.meterL = new FlashMeter(this.W, this.H); }
+    this.wholeL ??= new FlashMeter(1, 1); // like the raw whole light average: carries on across sizes
     this.whole ??= new FlashMeter(1, 1);
     for (const p of this.parts) { try { p.seg?.tick(FRAME_MS); } catch (e) { p.seg = null; this.error = e; this.onerror?.(e); } }
   }
