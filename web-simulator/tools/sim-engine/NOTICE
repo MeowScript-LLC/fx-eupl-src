@@ -1,7 +1,7 @@
 WLED Effect Simulator by MeowScript
 Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL 1.2 (see LICENSE.txt).
 Independent tool by MeowScript LLC. Not affiliated with or endorsed by the WLED project.
-Last modified on 2026-12-10.
+Last modified on 2026-12-11.
 
 1. WLED
 https://github.com/wled/WLED, based on v16.0.1, commit 29b389df1c1aaec6ff53aea742d17063b985906c.
@@ -68,7 +68,7 @@ ElvenSword: credit requested for use, required for distribution
   Grintage (id 32): http://seaviewsensing.com/pub/cpt-city/es/vintage/es_vintage_57.c3g
   Autumn (id 39): http://seaviewsensing.com/pub/cpt-city/es/autumn/es_autumn_19.c3g
 
-Nevit Dilmen, via cpt-city: GNU GPL as published on cpt-city (no version given; the license text in the cpt-city record is the GNU Free Documentation License 1.2, https://www.gnu.org/licenses/old-licenses/fdl-1.2.html)
+Nevit Dilmen, via cpt-city: GNU GPL as published on cpt-city (no version given; the license text in the cpt-city record is the GNU Free Documentation License 1.2, full text: FDL-1.2.txt next to this file, https://www.gnu.org/licenses/old-licenses/fdl-1.2.html)
   Sunset (id 13): http://seaviewsensing.com/pub/cpt-city/nd/atmospheric/Sunset_Real.c3g
   Analogous (id 18): http://seaviewsensing.com/pub/cpt-city/nd/red/Analogous_1.c3g
   Pastel (id 20): http://seaviewsensing.com/pub/cpt-city/nd/atmospheric/Sunset_Yellow.c3g

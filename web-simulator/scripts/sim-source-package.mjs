@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, wri
 import { dirname, join } from 'node:path';
 
 export const SOURCE_FILES = [
-  'tools/sim-engine/README.md', 'tools/sim-engine/NOTICE', 'tools/sim-engine/LICENSE', 'tools/sim-engine/GPL-2.0.txt', 'tools/sim-engine/palettes.tsv',
+  'tools/sim-engine/README.md', 'tools/sim-engine/NOTICE', 'tools/sim-engine/LICENSE', 'tools/sim-engine/GPL-2.0.txt', 'tools/sim-engine/FDL-1.2.txt', 'tools/sim-engine/palettes.tsv',
   'tools/sim-engine/prepare.py', 'tools/sim-engine/build.sh', 'tools/sim-engine/imports.txt', 'tools/sim-engine/make-data.mjs', 'tools/sim-engine/flash-scan.mjs', 'tools/sim-engine/make-scripts.mjs',
   'tools/sim-engine/src', 'tools/sim-engine/shim',
   'src/sim/engine/engine.js', 'src/sim/engine/effects.json', 'src/sim/engine/effects.wasm',
@@ -15,7 +15,7 @@ export const SOURCE_FILES = [
   'src/lib/sim/copy.en.mjs', 'src/lib/sim/copy-index.mjs', 'src/lib/sim/release.mjs',
   'src/pages/wled/simulator/index.astro', 'src/pages/wled/embed/index.astro', 'src/pages/wled/card/index.astro', 'src/pages/wled/licenses/index.astro',
   'tests/sim.test.mjs', 'tests/sim-security.test.mjs', 'tests/vectors', 'scripts/sim-source-package.mjs', 'scripts/sim-source-gate.mjs',
-  'public/wled/licenses/LICENSE.txt', 'public/wled/licenses/GPL-2.0.txt', 'public/wled/licenses/NOTICE.txt', 'public/wled/licenses/palettes.tsv',
+  'public/wled/licenses/LICENSE.txt', 'public/wled/licenses/GPL-2.0.txt', 'public/wled/licenses/FDL-1.2.txt', 'public/wled/licenses/NOTICE.txt', 'public/wled/licenses/palettes.tsv',
 ];
 export const walk = (p) => (statSync(p).isDirectory() ? readdirSync(p).sort().flatMap((n) => walk(join(p, n))) : [p]);
 export const sourceFiles = () => SOURCE_FILES.flatMap(walk);
