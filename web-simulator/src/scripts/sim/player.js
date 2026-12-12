@@ -1,4 +1,4 @@
-/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.0 */
+/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.1 */
 // Draws a look on a canvas. One engine instance per segment.
 import { compile, Segment, FRAME_MS } from '../../sim/engine/engine.js';
 import { FlashMeter, LIMIT, FIELD, view } from './flash.js';
@@ -237,6 +237,8 @@ export class PageGate {
   }
 }
 
+/** Largest distance between two strip LEDs on screen, in CSS pixels. */
+export const STRIP_PITCH = 12;
 export const FADE_MS = 800;
 export const OK_HOLD_MS = 1000;
 export class Player {
@@ -344,21 +346,15 @@ export class Player {
     if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
     x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
     x.fillStyle = '#050507'; x.fillRect(0, 0, cw, ch);
-    // A strip wraps into rows when the dots would get too small.
-    let cols = this.W, rows = this.H;
-    if (!this.matrix) {
-      // On a narrow but tall enough canvas (a phone) a strip wraps sooner, so the LEDs read bigger.
-      const room = cw - 16 * dpr, big = c.clientWidth < 600 && c.clientHeight >= 140 ? 14 * dpr : 0;
-      const fit = Math.max(1, Math.floor((ch * 0.8) / (big * 1.7 || 1)));
-      const minPitch = 5 * dpr;
-      rows = Math.max(1, Math.ceil((this.W * minPitch) / room));
-      if (big) rows = Math.max(rows, Math.min(fit, Math.ceil((this.W * big) / room)));
-      cols = Math.ceil(this.W / rows);
-    }
+    // A strip is always one row, as on a wall. Its LEDs are at most STRIP_PITCH CSS pixels apart (a strip
+    // of 60 LEDs per meter at a natural size on a computer) and shrink to fit on narrower screens. When
+    // they get too small to tell apart, they merge into one line of light.
+    const cols = this.W, rows = this.H, n = this.W * this.H, b = this.buf;
     // Room around the light, smaller on a small canvas (an embed can be only a few dozen pixels tall).
     const pad = Math.min((this.matrix ? 14 : 18) * dpr, ch * 0.15, cw * 0.04);
-    const pitch = Math.max(0.5, Math.min((cw - 2 * pad) / cols, this.matrix ? (ch - 2 * pad) / rows : (ch - 2 * pad) / rows / 1.6));
-    const rowH = this.matrix ? pitch : Math.min(pitch * 5, (ch - 2 * pad) / rows);
+    const pitch = Math.max(0.05, this.matrix ? Math.min((cw - 2 * pad) / cols, (ch - 2 * pad) / rows) : Math.min(STRIP_PITCH * dpr, (cw - 2 * pad) / cols));
+    // Height of the band the meter counts for one strip LED: the LED with its glow.
+    const rowH = this.matrix ? pitch : Math.min(pitch * 5, ch - 2 * pad);
     // The LED meter measures the light as it is drawn here (window and area in CSS pixels).
     // 12: the picture can be bigger on screen than in this page. The embed (magnify) assumes it may be
     // scaled up to fill a 1024 x 768 screen, as the page around it can scale or zoom the frame unseen;
@@ -366,76 +362,97 @@ export class Player {
     const zoom = (this.magnify ? Math.max(1, 1024 / Math.max(1, c.clientWidth), 768 / Math.max(1, c.clientHeight)) : 1) * (globalThis.visualViewport?.scale ?? 1);
     this.zoom = zoom;
     this.meter?.setView({ cols, rows, px: (pitch / dpr) * zoom, py: (rowH / dpr) * zoom, cell: ((pitch / dpr) * zoom) ** 2 });
-    const ox = (cw - pitch * cols) / 2, oy = (ch - rowH * rows) / 2;
+    const ox = (cw - pitch * cols) / 2, oy = (ch - pitch * rows) / 2, cy = ch / 2;
     if (this.small.width !== cols || this.small.height !== rows) { this.small.width = cols; this.small.height = rows; }
     const img = this.sctx.createImageData(cols, rows);
-    img.data.set(this.buf.subarray(0, Math.min(this.buf.length, img.data.length)));
+    img.data.set(b.subarray(0, Math.min(b.length, img.data.length)));
     this.sctx.putImageData(img, 0, 0);
-    const n = this.W * this.H, b = this.buf;
 
-    // The strip itself: a dark band per row that the LEDs sit on.
-    if (!this.matrix && pitch >= 4 * dpr) {
-      x.fillStyle = '#0d0d12';
-      const bh = pitch * 0.92;
-      for (let r = 0; r < rows; r++) {
-        const inRow = Math.min(cols, n - r * cols); if (inRow <= 0) break;
-        this.#box(x, ox - pitch * 0.08, oy + (r + 0.5) * rowH - bh / 2, pitch * inRow + pitch * 0.16, bh, bh * 0.18); x.fill();
-      }
+    // Strip LEDs: a square package about half the pitch (a 5050 LED on a 60 per meter strip is a third),
+    // never thinner than 3 CSS pixels; below 4 CSS pixels of pitch the LEDs merge into a line.
+    const line = !this.matrix && pitch < 4 * dpr;
+    // Closely spaced LEDs take more of the pitch, so a long strip on a small screen still reads as light.
+    const fill = 0.56 + 0.2 * Math.min(1, Math.max(0, (10 * dpr - pitch) / (6 * dpr)));
+    const ledW = this.matrix ? pitch * 0.78 : line ? pitch * cols : pitch * fill;
+    const ledH = this.matrix ? ledW : Math.max(pitch * fill, 3 * dpr);
+    const bandH = Math.max(ledH + 3 * dpr, pitch * 0.92);
+
+    // The strip itself: a dark band the LEDs sit on.
+    if (!this.matrix) {
+      x.fillStyle = '#101015';
+      this.#box(x, ox - Math.max(pitch * 0.25, 2 * dpr), cy - bandH / 2, pitch * cols + 2 * Math.max(pitch * 0.25, 2 * dpr), bandH, Math.min(bandH * 0.2, 3 * dpr)); x.fill();
     }
 
-    // Light in the air around the LEDs: the picture, blurred on a quarter size canvas and added on top.
-    const q = 4, hw = Math.ceil(cw / q), hh = Math.ceil(ch / q);
+    // Light around each LED: the LEDs at their own size, blurred on a half size canvas and added on top,
+    // a tight glow and a faint wider one, both centered on the LEDs.
+    const q = 2, hw = Math.ceil(cw / q), hh = Math.ceil(ch / q);
     this.halo ??= document.createElement('canvas');
     const h = this.halo, hx = (this.hctx ??= h.getContext('2d'));
     if (h.width !== hw || h.height !== hh) { h.width = hw; h.height = hh; }
     // Checked once, before anything is assigned to filter (which would add the property where it is missing).
     const blur = (this.canBlur ??= typeof hx.filter === 'string');
     if (blur) hx.filter = 'none';
-    hx.globalCompositeOperation = 'source-over'; hx.fillStyle = '#000'; hx.fillRect(0, 0, hw, hh);
-    hx.imageSmoothingEnabled = true; hx.imageSmoothingQuality = 'high';
-    // Without a canvas blur filter (older Safari) the light is drawn into a much smaller canvas and scaled
-    // back up, which softens it about as much.
-    const spread = (blurPx, a, tall = pitch) => {
-      let t = hx, s = q, tw = hw, th = hh;
-      if (blur) hx.filter = `blur(${Math.max(0.5, blurPx / q).toFixed(1)}px)`;
-      else {
-        s = Math.max(q, blurPx); tw = Math.max(1, Math.ceil(cw / s)); th = Math.max(1, Math.ceil(ch / s));
-        this.soft ??= document.createElement('canvas'); t = (this.softCtx ??= this.soft.getContext('2d'));
-        if (this.soft.width !== tw || this.soft.height !== th) { this.soft.width = tw; this.soft.height = th; }
-        t.globalCompositeOperation = 'source-over'; t.globalAlpha = 1; t.fillStyle = '#000'; t.fillRect(0, 0, tw, th);
-        t.imageSmoothingEnabled = true; t.imageSmoothingQuality = 'high';
-      }
-      t.globalAlpha = blur ? a : 1; t.globalCompositeOperation = 'lighter';
+    hx.globalCompositeOperation = 'source-over'; hx.globalAlpha = 1; hx.fillStyle = '#000'; hx.fillRect(0, 0, hw, hh);
+    // The source of the glow: every LED as a block of its own color, the size of the LED (a strip shown
+    // as a line: the line). Without a canvas blur filter (older Safari) it is drawn into a much smaller
+    // canvas and scaled back up, which softens it about as much.
+    const glowW = this.matrix ? pitch : Math.max(ledW, pitch * 0.7), glowH = this.matrix ? pitch : ledH * 1.15;
+    const source = (t, s) => {
+      t.imageSmoothingEnabled = line || s > q; t.imageSmoothingQuality = 'high';
       if (this.matrix) t.drawImage(this.small, ox / s, oy / s, (pitch * cols) / s, (pitch * rows) / s);
-      else { const tl = Math.max(tall, pitch); for (let r = 0; r < rows; r++) t.drawImage(this.small, 0, r, cols, 1, ox / s, (oy + (r + 0.5) * rowH - tl / 2) / s, (pitch * cols) / s, tl / s); }
-      if (!blur) { hx.globalAlpha = a; hx.globalCompositeOperation = 'lighter'; hx.drawImage(this.soft, 0, 0, (tw * s) / q, (th * s) / q); }
+      else if (line) t.drawImage(this.small, ox / s, (cy - glowH / 2) / s, (pitch * cols) / s, glowH / s);
+      else for (let i = 0; i < cols; i++) t.drawImage(this.small, i, 0, 1, 1, (ox + (i + 0.5) * pitch - glowW / 2) / s, (cy - glowH / 2) / s, glowW / s, glowH / s);
     };
-    // A strip also washes the wall it is mounted on, as far as the space between rows allows.
-    spread(pitch * 0.9, 1);
-    if (this.matrix) spread(pitch * 2.2, 0.9);
-    else { const wall = rows === 1 ? (ch - 2 * pad) * 0.42 : rowH * 0.45; spread(pitch * 3, 0.85); spread(wall * 0.5, 0.75, wall); }
+    const spread = (blurPx, a) => {
+      if (blur) {
+        hx.filter = `blur(${Math.max(0.5, blurPx / q).toFixed(1)}px)`;
+        hx.globalAlpha = a; hx.globalCompositeOperation = 'lighter'; source(hx, q);
+        return;
+      }
+      const s = Math.max(q, blurPx), tw = Math.max(1, Math.ceil(cw / s)), th = Math.max(1, Math.ceil(ch / s));
+      this.soft ??= document.createElement('canvas'); const t = (this.softCtx ??= this.soft.getContext('2d'));
+      if (this.soft.width !== tw || this.soft.height !== th) { this.soft.width = tw; this.soft.height = th; }
+      t.globalCompositeOperation = 'source-over'; t.globalAlpha = 1; t.fillStyle = '#000'; t.fillRect(0, 0, tw, th);
+      t.globalCompositeOperation = 'lighter'; source(t, s);
+      hx.globalAlpha = a; hx.globalCompositeOperation = 'lighter'; hx.imageSmoothingEnabled = true; hx.imageSmoothingQuality = 'high';
+      hx.drawImage(this.soft, 0, 0, (tw * s) / q, (th * s) / q);
+    };
+    const g1 = Math.max(this.matrix ? pitch * 0.45 : Math.max(ledH, pitch * 0.5) * 0.9, 2 * dpr), g2 = Math.max(g1 * 2.8, 6 * dpr);
+    spread(g1, this.matrix ? 0.55 : 1);
+    spread(g2, this.matrix ? 0.25 : 0.55);
     if (blur) hx.filter = 'none';
     hx.globalAlpha = 1;
     x.globalCompositeOperation = 'lighter'; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
-    x.globalAlpha = this.matrix ? 0.75 : 0.9; x.drawImage(h, 0, 0, cw, ch);
+    x.globalAlpha = 1; x.drawImage(h, 0, 0, cw, ch);
     x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
 
-    // The LEDs: a body in the LED color and a hot, nearly white center that grows with brightness.
-    const tiny = pitch < 6 * dpr;
-    const body = this.matrix ? pitch * 0.8 : pitch * 0.62, core = pitch * (this.matrix ? 0.2 : 0.17);
+    // The LEDs. Off, a faint package; lit, its color added on top of that, so a dim LED is never darker
+    // than an off one, with a hot, nearly white center that grows with brightness.
+    const OFF = this.matrix ? [16, 16, 21] : [30, 30, 37];
     let sr = 0, sg = 0, sb = 0;
-    for (let i = 0; i < n; i++) {
-      const o = i * 4, R = b[o], G = b[o + 1], B = b[o + 2];
-      sr += R; sg += G; sb += B;
-      const cx = ox + ((i % cols) + 0.5) * pitch, cy = oy + (Math.floor(i / cols) + 0.5) * rowH;
-      const top = Math.max(R, G, B), dark = R + G + B < 12;
-      x.fillStyle = dark ? (this.matrix ? '#101015' : '#16161c') : `rgb(${R},${G},${B})`;
-      if (tiny) { x.beginPath(); x.arc(cx, cy, Math.max(0.8 * dpr, pitch * 0.42), 0, 6.2832); x.fill(); continue; }
-      this.#box(x, cx - body / 2, cy - body / 2, body, body, body * (this.matrix ? 0.22 : 0.3)); x.fill();
-      if (dark) continue;
-      const k = 0.6 * (top / 255);
-      x.fillStyle = `rgb(${R + (255 - R) * k | 0},${G + (255 - G) * k | 0},${B + (255 - B) * k | 0})`;
-      x.beginPath(); x.arc(cx, cy, core * (0.6 + 0.4 * (top / 255)), 0, 6.2832); x.fill();
+    if (line) {
+      // One line of light: the off line, then the LEDs added on top, side by side (each pixel the mix
+      // of the LEDs it covers).
+      x.fillStyle = `rgb(${OFF})`; x.fillRect(ox, cy - ledH / 2, pitch * cols, ledH);
+      x.globalCompositeOperation = 'lighter'; x.imageSmoothingEnabled = true;
+      x.drawImage(this.small, ox, cy - ledH / 2, pitch * cols, ledH);
+      x.globalCompositeOperation = 'source-over';
+      for (let i = 0; i < n * 4; i += 4) { sr += b[i]; sg += b[i + 1]; sb += b[i + 2]; }
+    } else {
+      const round = ledW * (this.matrix ? 0.22 : 0.25);
+      for (let i = 0; i < n; i++) {
+        const o = i * 4, R = b[o], G = b[o + 1], B = b[o + 2];
+        sr += R; sg += G; sb += B;
+        const cx = ox + ((i % cols) + 0.5) * pitch, cyy = this.matrix ? oy + (Math.floor(i / cols) + 0.5) * pitch : cy;
+        const top = Math.max(R, G, B), f = 1 - top / 255;
+        const r = Math.min(255, R + OFF[0] * f), g = Math.min(255, G + OFF[1] * f), bl = Math.min(255, B + OFF[2] * f);
+        x.fillStyle = `rgb(${r | 0},${g | 0},${bl | 0})`;
+        this.#box(x, cx - ledW / 2, cyy - ledH / 2, ledW, ledH, round); x.fill();
+        if (top < 24) continue;
+        const k = 0.7 * (top / 255) ** 1.5;
+        x.fillStyle = `rgb(${r + (255 - r) * k | 0},${g + (255 - g) * k | 0},${bl + (255 - bl) * k | 0})`;
+        x.beginPath(); x.arc(cx, cyy, Math.min(ledW, ledH) * (0.15 + 0.13 * (top / 255)), 0, 6.2832); x.fill();
+      }
     }
     if (this.onpaint && n) this.onpaint([sr / n, sg / n, sb / n]);
     // What is painted (glow, bright centres) can flash where the LED values do not (dim colors, low

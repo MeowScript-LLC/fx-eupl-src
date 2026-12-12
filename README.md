@@ -57,6 +57,7 @@ file differs from it.
 | Release | Tag | Contents |
 |---|---|---|
 | Web simulator 1.0.0 | `web-simulator-1.0.0` | `web-simulator/` (75 files plus SHA256SUMS) |
+| Web simulator 1.0.1 | `web-simulator-1.0.1` | `web-simulator/` (75 files plus SHA256SUMS); the strip is drawn in one row with a smaller glow, and the effect clock starts like a light that has been on |
 
 This is a separate build from the engine in the apps; the app tags above are unchanged.
 

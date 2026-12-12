@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { compile, Segment, listEffects, PALETTE_OFF } from '../src/sim/engine/engine.js';
+import { compile, Segment, listEffects, PALETTE_OFF, START_MS, FRAME_MS } from '../src/sim/engine/engine.js';
 import { cleanText, decode, encode, newState, parseEffect, parsePresets, readColor, readHost, segment, toWinLink, toWledJson, withEffect, isWhole, overlaps, linkable, MAX_SEGS } from '../src/scripts/sim/codec.js';
 import { layout, mustAsk, probe, probeSend, SEND_LENGTHS, SEND_MATRICES, SEND_STRIP_ON_MATRIX, WHITE_MODES, sendRuns, compose, build, Player, Consent } from '../src/scripts/sim/player.js';
 import { FlashMeter, LIMIT } from '../src/scripts/sim/flash.js';
@@ -226,6 +226,46 @@ test('engine: every effect runs on a single LED, Flow (110) included', () => {
   const f = new Segment(module, 1, 1, segment({ fx: 110, sx: 128, ix: 255, pal: 11 }), effects.get(110).meta); f.tick();
   assert.ok(f.pixels()[0] & 0xffffff, 'Flow lights its one LED');
   assert.match(readFileSync('tools/sim-engine/prepare.py', 'utf8'), /if \(zoneLen < 1\) zoneLen = 1;/, 'fixed in the source, through prepare.py');
+});
+test('engine: the clock starts like a light that has been on for a while, the same every time', () => {
+  assert.ok(START_MS >= 10 * 60 * 1000 && START_MS < 24 * 3600 * 1000, 'minutes to hours of uptime');
+  // Juggle (64): eight dots at slightly different speeds. On a clock starting at 0 they all start in the
+  // middle and move as one cluster for minutes; on a light that has been on they are spread out.
+  const juggle = (sx) => {
+    const s = new Segment(module, 60, 1, { ...segment({ fx: 64, sx, ix: 0 }), pal: 0 });
+    let spread = 0;
+    for (let f = 0; f < 42; f++) {
+      s.tick();
+      const lit = [...s.pixels()].flatMap((c, i) => ((c & 0xffffff) ? [i] : []));
+      spread += Math.max(...lit) - Math.min(...lit);
+    }
+    return spread / 42;
+  };
+  for (const sx of [64, 128, 192]) assert.ok(juggle(sx) > 30, `Juggle sx ${sx}: dots spread over the strip (${juggle(sx)})`);
+  // The same start every time: Start again and share links show the same picture.
+  const run = () => { const s = new Segment(module, 60, 1, segment({ fx: 63 })); for (let f = 0; f < 30; f++) s.tick(); return [...s.pixels()].join(); };
+  assert.equal(run(), run());
+  // The first frame is START_MS + one frame into the uptime: Fade (12) is tied to the clock (strip.now), as on
+  // a light, where it is mid way when picked. Its level is triwave16(now * 10) at speed 0.
+  const fade = new Segment(module, 10, 1, segment({ fx: 12, sx: 0, col: [0xff0000, 0x0000ff, 0] }));
+  fade.tick();
+  const in16 = ((START_MS + FRAME_MS) * 10) & 0xffff, lum = (in16 < 0x8000 ? in16 * 2 : 0xffff - (in16 - 0x8000) * 2) >> 8;
+  const px = fade.pixels()[0];
+  assert.ok(Math.abs(((px >> 16) & 255) - lum) <= 1 && Math.abs((px & 255) - (255 - lum)) <= 1, `Fade at ${lum}: ${px.toString(16)}`);
+});
+test('engine: the light has exactly the LEDs shown (SEGLEN is the LED count)', () => {
+  for (const n of [1, 2, 30, 60, 144, 300, 600]) {
+    for (const fx of [64, 92]) { // Juggle, Sinelon: dots that sweep from LED 0 to LED SEGLEN - 1
+      const st = newState({ n, segs: [withEffect(segment({ col: [0xff0000, 0, 0] }), effects.get(fx))] });
+      const { parts } = build(module, effects, st);
+      const { seg, lay } = parts[0];
+      assert.equal(seg.n, n); assert.equal(lay.map.length, n); assert.equal(seg.pixels().length, n);
+      if (n < 3) continue;
+      const seen = new Set();
+      for (let f = 0; f < 42 * 20 && seen.size < n; f++) { seg.tick(); seg.pixels().forEach((c, i) => { if (c & 0xffffff) seen.add(i); }); }
+      assert.ok(seen.has(0) && seen.has(n - 1), `fx ${fx} on ${n} LEDs reaches both ends`);
+    }
+  }
 });
 test('palettes: every id has a source row, the ten are off', () => {
   const rows = readFileSync('tools/sim-engine/palettes.tsv', 'utf8').trim().split('\n').slice(1).map((l) => l.split('\t'));

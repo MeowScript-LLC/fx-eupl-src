@@ -1,9 +1,18 @@
-/*! Derived from WLED v16.0.1 (https://github.com/wled/WLED). Copyright (c) 2016-present Christian Schwinne and individual WLED contributors. Modifications Copyright (c) 2026 MeowScript LLC. Modified 2026-11-25. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.0 */
+/*! Derived from WLED v16.0.1 (https://github.com/wled/WLED). Copyright (c) 2016-present Christian Schwinne and individual WLED contributors. Modifications Copyright (c) 2026 MeowScript LLC. Modified 2026-12-11. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.1 */
 // Loads effects.wasm and plays one segment per instance. No dependency, works in browsers and Node.
 // A new instance is made whenever the effect or the size changes: effects keep state between frames.
 
 export const FRAME_MS = 23; // 42 frames a second, like a light
 export const MAX_PIXELS = 1024;
+// The clock of a light that has been on for a while: 18 h 12 min 17.5 s. A light that has just started has
+// millis() near 0, and effects whose parts run at slightly different speeds (Juggle, Pride 2015, Sinelon and
+// more) then all start in step and move as one cluster for minutes. Picked once, so every start is the same:
+// - Juggle's dots are spread at every speed;
+// - the low 16 bits are small (1500), so effects that keep 16 bit times starting at 0 (ICU and others) start
+//   at once, as on most lights;
+// - in whole seconds as 16 bits (WLED's random palette timer) it is 1 s, so the random palette changes 5 s
+//   later as on a light that just changed it, and random effects draw the same numbers as from millis() 0.
+export const START_MS = 65_537_500;
 
 // Palettes that are not part of this program, and what is shown instead (see palettes.tsv).
 // Fire falls back to Lava; the others to the effect's own default colors.
@@ -43,7 +52,7 @@ export class Segment {
     this.x.__wasm_call_ctors();
     if (!this.x.init(w, h, seed)) throw new Error('no memory for the light');
     this.apply(look, meta);
-    this.ptr = 0;
+    this.ptr = 0; this.started = false;
   }
 
   apply(look, meta = {}) {
@@ -54,7 +63,9 @@ export class Segment {
     this.x.set(look.fx, look.sx, look.ix, pal, a, b, c, look.c1, look.c2, look.c3, look.o1, look.o2, look.o3, (look.m12 ?? meta.m12 ?? 0) & 7);
   }
 
-  tick(ms = FRAME_MS) { this.ptr = this.x.tick(ms); }
+  /** One frame `ms` after the last. The first frame of an instance is START_MS + ms into the light's uptime
+   *  (the effect itself still starts fresh: its first call is on that frame). */
+  tick(ms = FRAME_MS) { this.ptr = this.x.tick(this.started ? ms : START_MS + ms); this.started = true; }
 
   /** Current pixels, 0xWWRRGGBB each. Valid until the next tick. */
   pixels() { return new Uint32Array(this.x.memory.buffer, this.ptr, this.n); }
