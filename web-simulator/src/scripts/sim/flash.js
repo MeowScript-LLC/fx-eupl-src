@@ -22,7 +22,7 @@ const K = LIMIT + 1; // hits kept per tracker: the seventh hit inside one second
 /** How the light is drawn: `cols` x `rows` LEDs, `px`/`py` CSS pixels from one LED to the next, `cell`
  *  square pixels that one LED stands for. Without a drawing (the test run before playing) a bigger light
  *  than the page ever draws is assumed: a strip wrapped into rows of LEDs up to 60 px apart, stricter than
- *  the one row of at most 12 px the page draws. */
+ *  the one row of at most 12 px (before zoom) the page draws. */
 export function view(W, H, drawn = null) {
   if (drawn) return drawn;
   if (H > 1) { const p = 600 / Math.max(W, H); return { cols: W, rows: H, px: p, py: p, cell: p * p }; }
