@@ -1,8 +1,8 @@
-/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.4 */
+/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.5 */
 // The simulator page. Plain DOM, no framework. State is one look (codec.js); the address bar and the
 // outputs follow it.
 import { parseEffect, newState, withEffect, encode, decode, toWledJson, toWinLink, readHost, linkable, overlaps, parsePresets, onFlashList, hex6, LIMITS, clampInt } from './codec.js';
-import { loadEffects, Player, Judge, PageGate, Consent, oncePer } from './player.js';
+import { loadEffects, Player, Judge, PageGate, Consent, oncePer, choiceStore } from './player.js';
 import { LIMIT } from './flash.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,21 +17,30 @@ const SITE = 'https://meowscript.com';
 const start = () => newState({ segs: [withEffect({ ...newState().segs[0], col: [0xff7a00, 0x2000ff, 0] }, effects.get(63) ?? effects.get(9))] });
 let st = decode(location.hash, effects) ?? start();
 let cur = 0, player = null, judge = null;
-// The flashing light warning covers the stage before anything is drawn, for every look. One Play holds
-// for the rest of this visit (kept in memory only). Reduced motion starts with still pictures.
-const flash = new Set(data.flash), off = new Set(data.off), pageGate = new PageGate(!reduced);
-root.classList.add('wait'); $('warn').hidden = false;
-const listed = () => st.segs.some((g) => g.on && onFlashList(g, flash));
+// Flashing previews are asked about once per device (PageGate): calm looks play at once, the first look
+// that flashes shows the question, and the answer is kept on this device for 12 months. Reduced motion
+// starts with still pictures.
+const flash = new Set(data.flash), off = new Set(data.off);
+const flashy = (x) => x.segs.some((g) => g.on && onFlashList(g, flash));
+const pageGate = new PageGate({ reduced, store: choiceStore(), flashy });
+const listed = () => flashy(st);
+pageGate.st = st;
 function gate() {
-  root.classList.toggle('wait', !pageGate.allowed);
+  const ask = pageGate.asking;
+  root.classList.toggle('wait', ask);
   const was = !$('warn').hidden;
-  $('warn').hidden = pageGate.allowed;
-  // The warning comes back (a look from outside, or one that flashed): its Play gets the focus.
-  if (!was && !pageGate.allowed) $('warn-play').focus({ preventScroll: true });
-  $('play').textContent = pageGate.allowed && pageGate.want ? ui.pause : ui.play;
+  $('warn').hidden = !ask;
+  // The question appears (the first flashing look, or change): its Play gets the focus.
+  if (!was && ask) $('warn-play').focus({ preventScroll: true });
+  $('play').textContent = pageGate.playing ? ui.pause : ui.play;
+  // Flashing previews: on / off, and a way to change it, once answered.
+  $('fchoice').hidden = ask || pageGate.choice === null;
+  $('fchoice-s').textContent = pageGate.choice === 'play' ? ui.flashChoiceOn : ui.flashChoiceOff;
   pageGate.apply();
   sendLink();
 }
+// Before the engine has loaded: the question only when the first look already needs it.
+root.classList.toggle('wait', pageGate.asking); $('warn').hidden = !pageGate.asking;
 
 // ---------- effect list ----------
 function fillEffects(q = '') {
@@ -124,16 +133,13 @@ function outputs() {
   if (!$('qrbox').hidden) drawQr();
   sendLink();
 }
-// Every way onto a real light (the light link, its copy, Copy WLED JSON) waits until the warning is
-// answered, and then for a tick on the box "Real lights can look different ...", for this exact look
-// and for one use: a real light is not the preview (strip, firmware, length), whatever the test run says.
-// The test run still decides the flash note and must have answered. Segments that share LEDs are
+// Every way onto a real light (the light link, its copy, Copy WLED JSON) waits for the test run of this
+// look, which decides the one line under the buttons for a look that flashes. Segments that share LEDs are
 // never sent. The light link only for a look it can set (linkable).
-const yes = { send: null, cj: null }; // the look (Consent key) each box was ticked for
 const measured = new Map(); // Consent key -> worst flash count in the test run for a real light (answers only)
 // The test run for a real light runs only in its own worker (sendJudge), only for the look on screen,
 // 300 ms after the last change; a run for an older look is stopped. Without a worker, or when a run gives no
-// answer, the look counts as untested: it gets the flash note, and the tick is still needed.
+// answer, the look counts as untested: it gets the flash note.
 const SEND_WAIT_MS = 300, NOTE_AT = 4; // the flash note from a worst count of 4
 let sendJudge = null, jobKey = null, jobTimer = 0, untested = null;
 function measureForSend(k) {
@@ -151,33 +157,28 @@ function measureForSend(k) {
     });
   }, SEND_WAIT_MS);
 }
-function sendReady(route = 'send') {
+function sendReady() {
   const k = Consent.key(st);
   measureForSend(k);
   const noTest = !sendJudge?.w || untested === k, worst = measured.get(k);
   const known = listed() || noTest || worst !== undefined, overlap = overlaps(st);
-  const said = pageGate.allowed && yes[route] === k;
-  return { k, said, known, overlap, untested: noTest && !listed(), flashy: listed() || noTest || (worst ?? 0) >= NOTE_AT, ready: said && known && !overlap && Boolean(player) };
+  return { k, known, overlap, untested: noTest && !listed(), flashy: listed() || noTest || (worst ?? 0) >= NOTE_AT, ready: known && !overlap && Boolean(player) };
 }
-/** After one use the box is cleared again, and nothing of that route stays on the page. */
+/** After one use nothing of that route stays on the page. */
 let outFor = null; // the route whose text #out shows, if any
 const clearOut = () => { $('out').value = ''; $('out').hidden = true; outFor = null; };
-const used = (route) => { yes[route] = null; clearOut(); sendLink(); };
+const used = () => { clearOut(); sendLink(); };
 function sendLink() {
-  const typed = $('ip').value, host = readHost(typed), a = $('send'), r = sendReady('send'), c = sendReady('cj'), link = linkable(st, effects);
+  const typed = $('ip').value, host = readHost(typed), a = $('send'), r = sendReady(), c = r, link = linkable(st, effects);
   const on = Boolean(host) && r.ready && link;
   // The light link is a button without an address; it opens the link itself, once (sendOpen)
   $('sendcopy').disabled = !on; a.disabled = !on;
-  if (outFor && !sendReady(outFor).ready) clearOut();
-  for (const [route, x] of [['send', r], ['cj', c]]) {
-    const box = pageGate.allowed && Boolean(player) && !x.overlap;
-    $(`${route}yes-l`).hidden = !box; $(`${route}yes`).checked = box && yes[route] === x.k;
-  }
+  if (outFor && !r.ready) clearOut();
   $('cj').disabled = !c.ready;
   // A look the test run could not check is not called flashing, but treated as one
   const note = (x) => (x.untested ? ui.untestedNote : x.flashy ? ui.flashSend : '');
-  $('cjmsg').textContent = !player ? '' : !pageGate.allowed ? ui.sendWait : c.overlap ? ui.overlapNote : note(c);
-  $('sendmsg').textContent = [typed.trim() && !host ? ui.sendBad : '', !pageGate.allowed ? ui.sendWait : '', r.overlap ? ui.overlapNote : !link ? ui.sendWhole : '', note(r)].filter(Boolean).join(' ');
+  $('cjmsg').textContent = !player ? '' : c.overlap ? ui.overlapNote : note(c);
+  $('sendmsg').textContent = [typed.trim() && !host ? ui.sendBad : '', r.overlap ? ui.overlapNote : !link ? ui.sendWhole : '', note(r)].filter(Boolean).join(' ');
 }
 
 let swatchTimer = 0;
@@ -189,13 +190,13 @@ function swatch() {
   }, 60);
 }
 
-/** `outside`: the look came from outside the page's own controls (a link, back and forward, a presets
- *  file), so the warning covers it again before it is drawn. */
-function update(restart = false, outside = false) {
+/** A new look, from the controls or from outside (a link, back and forward, a presets file): it is never
+ *  asked about again once the device has answered (PageGate). */
+function update(restart = false) {
   paint(); outputs();
-  if (!player) return;
+  if (!player) { pageGate.st = st; gate(); return; }
   if (restart) player.parts = [];
-  pageGate.show(st, outside); swatch(); gate();
+  pageGate.show(st); swatch(); gate();
 }
 const note = (t = '') => { $('note').textContent = t; };
 
@@ -228,11 +229,12 @@ for (const [k, lo, hi] of [['n', 1, LIMITS.strip], ['w', 1, LIMITS.side], ['h', 
   update();
 });
 $('play').addEventListener('click', () => {
-  if (!pageGate.allowed) { $('warn-play').focus(); return; } // the warning answers first
-  pageGate.want = !pageGate.want; gate();
+  if (pageGate.asking) { $('warn-play').focus(); return; } // the question answers first
+  pageGate.toggle(); gate();
 });
 $('warn-play').addEventListener('click', () => { pageGate.answer(true); gate(); $('play').focus(); });
 $('warn-still').addEventListener('click', () => { pageGate.answer(false); gate(); $('play').focus(); });
+$('fchoice').addEventListener('click', () => { pageGate.reset(); gate(); });
 $('again').addEventListener('click', () => update(true));
 $('rnd').addEventListener('click', async () => {
   // Only calm looks: off the fast list and under the flash limit in a test run (in the worker).
@@ -319,7 +321,7 @@ async function copy(text, msg = 'msg') {
   catch { $(msg).textContent = ui.copyFail; $('out').value = text; $('out').hidden = false; $('out').focus(); $('out').select(); }
 }
 $('cl').addEventListener('click', () => copy(shareUrl()));
-$('cj').addEventListener('click', () => { if (sendReady('cj').ready) { copyRoute(JSON.stringify(toWledJson(st, effects)), 'cjmsg'); used('cj'); } });
+$('cj').addEventListener('click', () => { if (sendReady().ready) { copyRoute(JSON.stringify(toWledJson(st, effects)), 'cjmsg'); used(); } });
 $('embcopy').addEventListener('click', () => copy($('emb').value));
 $('credit').addEventListener('change', outputs);
 async function drawQr() {
@@ -329,12 +331,11 @@ async function drawQr() {
 }
 $('qr').addEventListener('click', () => { const b = $('qrbox'); b.hidden = !b.hidden; if (!b.hidden) drawQr(); });
 $('ip').addEventListener('input', sendLink);
-$('sendcopy').addEventListener('click', () => { const h = readHost($('ip').value); if (h && sendReady('send').ready && linkable(st, effects)) { copyRoute(toWinLink(st, h), 'sendmsg'); used('send'); } });
-for (const route of ['send', 'cj']) $(`${route}yes`).addEventListener('change', (e) => { yes[route] = e.target.checked ? Consent.key(st) : null; sendLink(); });
+$('sendcopy').addEventListener('click', () => { const h = readHost($('ip').value); if (h && sendReady().ready && linkable(st, effects)) { copyRoute(toWinLink(st, h), 'sendmsg'); used(); } });
 function sendOpen() {
   const h = readHost($('ip').value);
-  if (!h || !sendReady('send').ready || !linkable(st, effects)) return;
-  window.open(toWinLink(st, h), '_blank', 'noopener,noreferrer'); used('send');
+  if (!h || !sendReady().ready || !linkable(st, effects)) return;
+  window.open(toWinLink(st, h), '_blank', 'noopener,noreferrer'); used();
 }
 $('send').addEventListener('click', sendOpen);
 $('send').addEventListener('auxclick', (e) => { if (e.button === 1) { e.preventDefault(); sendOpen(); } });
@@ -365,8 +366,7 @@ async function openFile(file) {
     b.addEventListener('click', () => {
       for (const x of list.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
       st = structuredClone(p.state); cur = 0;
-      // A look from a file: the warning covers it again before it is drawn.
-      note(p.notes.map((n) => ui.presetNotes[n]).filter(Boolean).join(' ')); update(true, true);
+      note(p.notes.map((n) => ui.presetNotes[n]).filter(Boolean).join(' ')); update(true);
     });
     li.append(b); list.append(li);
   }
@@ -379,7 +379,7 @@ addEventListener('drop', (e) => { root.classList.remove('drop'); const f = e.dat
 // make it flash by changing the address quickly (the page also cuts the tie to its opener, see _headers).
 const fromOutside = oncePer(1000, (hash) => {
   outsideWaiting = false;
-  const s = decode(hash, effects); if (s && encode(s) !== encode(st)) { st = s; cur = 0; update(true, true); }
+  const s = decode(hash, effects); if (s && encode(s) !== encode(st)) { st = s; cur = 0; update(true); }
 });
 // The address is read when it changes, so nothing the page writes in the meantime can replace it.
 addEventListener('hashchange', () => { clearTimeout(hashTimer); outsideWaiting = true; fromOutside(location.hash); });
@@ -413,7 +413,8 @@ setTimeout(async () => {
       stage.style.setProperty('--glow', glow.map((v) => Math.round(v * k)).join(' '));
       stage.style.setProperty('--glow-a', (0.08 + 0.5 * Math.min(1, top / 140)).toFixed(3));
     };
-    player.onflash = () => { pageGate.ask(); gate(); };
+    // The live meter stopped a look (black at once): the first question, or a still picture.
+    player.onflash = () => { pageGate.stopped(); gate(); };
     // LED view or Line view, the visitor's own choice for this visit.
     player.onlayout = ({ leds, dots }) => { $('dots').hidden = !dots; $('dots').textContent = dots ? ui.dotsNote.replace('{leds}', leds).replace('{dots}', dots) : ''; };
     setView(view);

@@ -1,6 +1,6 @@
-/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.4 */
+/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.5 */
 import { decode, encode, newState, parseEffect, segment, withEffect, onFlashList } from './codec.js';
-import { loadEffects, Player, PageGate, oncePer } from './player.js';
+import { loadEffects, Player, PageGate, oncePer, choiceStore } from './player.js';
 const $ = (id) => document.getElementById(id);
 const data = JSON.parse($('d').textContent);
 const effects = new Map(data.effects.map((e) => [e[0], parseEffect(e)]));
@@ -22,38 +22,46 @@ let player = null;
 const IOV2 = typeof IntersectionObserverEntry !== 'undefined' && 'isVisible' in IntersectionObserverEntry.prototype;
 const foreignParent = (() => { if (window.parent === window) return false; try { return window.parent.location.origin !== location.origin; } catch { return true; } })();
 const STILL = foreignParent && !IOV2;
-// The flashing light warning covers the player before anything is drawn, for every look. One Play holds
-// for the rest of this visit (kept in memory only); a reload asks again.
-// The live net stays on after Play here: any page may frame the player and steer a click onto Play.
-const pageGate = new PageGate(!matchMedia('(prefers-reduced-motion: reduce)').matches, true);
-$('warn').hidden = STILL;
+// Flashing previews are asked about once (PageGate), in this frame's own storage: on someone else's page the
+// browser keeps it apart from meowscript.com. Calm looks play at once; the first look that flashes (flash list,
+// or caught by the live meter) shows the question. After Play nothing is changed or stopped. Without storage
+// the question is not shown: a look that flashes stays a still picture with a link that opens it in the
+// simulator. The product page demo (?demo=1) has calm looks only and never asks.
+const store = demo ? null : choiceStore();
+const pageGate = new PageGate({ reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, store, canAsk: Boolean(store), flashy: (x) => !demo && x.segs.some((g) => g.on && onFlashList(g, flash)) });
+pageGate.st = st;
+$('warn').hidden = STILL || !pageGate.asking;
 if (STILL) { $('play').hidden = true; $('still').hidden = false; }
 function gate() {
-  const was = !$('warn').hidden;
-  $('warn').hidden = pageGate.allowed;
-  if (!was && !pageGate.allowed) $('wp').focus({ preventScroll: true });
-  $('play').textContent = pageGate.allowed && pageGate.want ? data.t.pause : data.t.play;
+  const ask = pageGate.asking, was = !$('warn').hidden;
+  $('warn').hidden = !ask;
+  if (!was && ask) $('wp').focus({ preventScroll: true });
+  $('play').textContent = pageGate.playing ? data.t.pause : data.t.play;
+  $('fc').hidden = ask || pageGate.choice === null;
+  $('fcs').textContent = pageGate.choice === 'play' ? data.t.flashChoiceOn : data.t.flashChoiceOff;
+  $('still').hidden = !(pageGate.needs && !pageGate.yes && !pageGate.canAsk && !demo); // still picture: open it in the simulator
   pageGate.apply();
-  if (pageGate.allowed !== watching) { watching = pageGate.allowed; watch(); }
+  const watch1 = foreignParent && pageGate.playing && !pageGate.yes; // our own pages (the demo) filter nothing
+  if (watch1 !== watching) { watching = watch1; watch(); }
 }
 let watching = false;
 // A page around the frame can put a CSS filter on it (brightness, invert) that the meters cannot see.
-// Where the browser reports visibility (IntersectionObserver v2: Chrome and Edge), a covered, filtered or
-// see-through frame stops playing and shows the warning again. The watch starts each time the warning
-// goes away (the warning itself covers the picture), so its first report is about the frame as it is.
+// On someone else's page, where the browser reports visibility (IntersectionObserver v2: Chrome and Edge), a covered, filtered or
+// see-through frame pauses (a still picture), as long as the visitor has not pressed Play. The watch starts
+// each time the player starts moving, so its first report is about the frame as it is.
 // Other browsers (Safari, Firefox) do not report visibility and keep playing as before.
 let seen = null;
 let watchRun = 0;
 function watch() {
   seen?.disconnect(); seen = null;
-  if (!pageGate.allowed) return;
+  if (!foreignParent || !pageGate.playing || pageGate.yes) return;
   // Two frames later the warning is no longer on the screen, so it does not count as covering the picture.
   const run = ++watchRun;
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    if (run !== watchRun || !pageGate.allowed) return;
+    if (run !== watchRun || !pageGate.playing || pageGate.yes) return;
     try {
       seen = new IntersectionObserver((entries) => {
-        if (entries[entries.length - 1].isVisible === false && pageGate.allowed) { pageGate.ask(); gate(); }
+        if (entries[entries.length - 1].isVisible === false && pageGate.playing && !pageGate.yes) { pageGate.pause(); gate(); }
       }, { trackVisibility: true, delay: 100, threshold: [0] });
       seen.observe($('led'));
     } catch { seen = null; }
@@ -68,16 +76,17 @@ function showStill() {
   // other looks cannot make a strobe out of stills. Paused: after the fade the loop stops, one picture stays.
   player.release(); player.pause();
 }
-function showLook(outside = false) { if (STILL) { showStill(); return; } pageGate.show(st, outside); gate(); }
+function showLook() { if (STILL) { showStill(); return; } pageGate.show(st); gate(); }
 function link() { $('open').href = $('stillopen').href = `/wled/simulator/#${encode(st)}`; $('led').setAttribute('aria-label', effects.get(st.segs[0].fx)?.name ?? ''); } // the effect only, never text from a link
-$('play').onclick = () => { if (!pageGate.allowed) { $('wp').focus(); return; } pageGate.want = !pageGate.want; gate(); };
+$('play').onclick = () => { if (pageGate.asking) { $('wp').focus(); return; } pageGate.toggle(); gate(); };
 $('wp').onclick = () => { pageGate.answer(true); gate(); $('play').focus(); };
 $('ws').onclick = () => { pageGate.answer(false); gate(); $('play').focus(); };
+$('fc').onclick = () => { pageGate.reset(); gate(); };
 // A new look from the address takes effect at most once a second, so the page around the player
 // cannot make it flash by changing the address quickly.
 addEventListener('hashchange', oncePer(1000, () => {
   const s2 = decode(location.hash, effects); if (!s2 || demo) return;
-  st = s2; link(); showLook(true); // from the page around the player: the warning comes back first
+  st = s2; link(); showLook(); // from the page around the player: asked about only once, like every look
 }));
 // No demo buttons on the still picture (switching stills quickly would flash)
 if (demo && !STILL) {
@@ -89,7 +98,7 @@ if (demo && !STILL) {
 link();
 loadEffects(data.wasm).then((m) => {
   player = new Player($('led'), m, effects);
-  player.onflash = () => { pageGate.ask(); gate(); };
+  player.onflash = () => { pageGate.stopped(); gate(); }; // before an answer only: the first question, or a still picture
   player.magnify = true; // 12: any page may scale or zoom this frame
   if (STILL) { showLook(); performance.mark('sim-ready'); return; }
   pageGate.attach(player); showLook();

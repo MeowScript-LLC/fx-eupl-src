@@ -1,4 +1,4 @@
-/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.4 */
+/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.5 */
 // Draws a look on a canvas. One engine instance per segment.
 import { compile, Segment, FRAME_MS } from '../../sim/engine/engine.js';
 import { FlashMeter, LIMIT, FIELD, view } from './flash.js';
@@ -210,33 +210,86 @@ export class Consent {
   allows(st) { return this.keys.has(Consent.key(st)); }
 }
 
-/** The flashing light warning of a page: nothing is drawn until the visitor has answered it.
- *  - Play covers the visitor's own changes (menus, sliders, Surprise me) for the rest of this visit.
- *  - A look that arrives from outside (a link or back and forward in the same tab, a presets file, the
- *    page around an embed) is covered by the warning again before it is drawn: show(st, true).
- *  - The live meter keeps running after Play. When a look flashes over the limit the player stops and
- *    the warning comes back (ask()); Play on it then lets exactly that look flash.
- *  Keep still: still pictures until Play. The answers are kept in memory only. */
+/** The visitor's answer to the flashing light question, kept on this device in this site's own browser
+ *  storage (never sent anywhere) for up to 12 months: 'play' or 'still', with the time of the answer.
+ *  Every access is wrapped: where storage is blocked, nothing is kept and the answer holds for this page view. */
+export const CHOICE_KEY = 'ms-flash-choice';
+export const CHOICE_MS = 365 * 24 * 3600 * 1000;
+/** This site's own browser storage when it can be written, else null (private windows, blocked storage, some frames). */
+export function choiceStore() {
+  try { const s = globalThis.localStorage; if (!s) return null; s.setItem(`${CHOICE_KEY}-t`, '1'); s.removeItem(`${CHOICE_KEY}-t`); return s; } catch { return null; }
+}
+/** The stored answer, or null when there is none, it is older than 12 months, dated in the future or not ours. */
+export function readChoice(store, now = Date.now()) {
+  if (!store) return null;
+  try {
+    const raw = store.getItem(CHOICE_KEY); if (!raw) return null;
+    const v = JSON.parse(raw);
+    if ((v?.c === 'play' || v?.c === 'still') && Number.isFinite(v.t) && v.t <= now + 60000 && now - v.t < CHOICE_MS) return v.c;
+    store.removeItem(CHOICE_KEY);
+  } catch { /* unreadable: asked again */ }
+  return null;
+}
+export function saveChoice(store, c, now = Date.now()) {
+  if (!store) return false;
+  try { store.setItem(CHOICE_KEY, JSON.stringify({ c, t: now })); return true; } catch { return false; }
+}
+export function clearChoice(store) { try { store?.removeItem(CHOICE_KEY); } catch { /* nothing kept */ } }
+
+/** Flashing previews on a page: asked once per device, never per look.
+ *  - A calm look (not on the flash list) plays at once, with the live meter on.
+ *  - The first look that needs an answer (on the flash list, or one the live meter stopped) shows the question,
+ *    once. The answer is kept on the device for 12 months (choiceStore), or for this page view without storage.
+ *  - Play: from then on nothing is changed or stopped. Every look plays exactly as WLED shows it, on every
+ *    visit, from links, presets files and back and forward too, while the kept answer lasts.
+ *  - Keep still: looks that need an answer show a still picture; the Play button plays them for this page view.
+ *  - Before an answer the live meter only finds flashing: a look it catches is covered by the question at
+ *    once (Player.check), instead of being shown.
+ *  - Reduced motion: nothing starts moving by itself, whatever is stored.
+ *  - `canAsk` false (the product page demo, or an embed without storage): the question is never shown and a
+ *    look that needs an answer stays a still picture. */
 export class PageGate {
-  /** `netAlways`: the live net is never switched off, not even after Play (the embed, which any page
-   *  may frame and could trick a visitor into pressing Play on). */
-  constructor(play = true, netAlways = false) { this.allowed = false; this.want = play; this.player = null; this.st = null; this.okKey = null; this.netAlways = netAlways; }
-  attach(player) { this.player = player; this.apply(); }
-  show(st, outside = false) {
-    this.st = st;
-    if (outside) this.allowed = false;
-    if (!this.player) return;
-    this.player.show(st); this.apply();
+  constructor({ reduced = false, store = null, flashy = () => false, canAsk = true, now = Date.now() } = {}) {
+    this.reduced = reduced; this.store = store; this.flashy = flashy; this.canAsk = canAsk;
+    this.choice = readChoice(store, now); this.viewYes = false; this.tripped = false; this.forceAsk = false;
+    this.want = !reduced && this.choice !== 'still'; this.player = null; this.st = null;
   }
-  ask() { this.allowed = false; this.apply(); }
-  answer(play) { this.allowed = true; this.want = play; if (play && this.st) this.okKey = Consent.key(this.st); this.apply(); }
+  get yes() { return this.choice === 'play' || this.viewYes; }
+  /** The look on screen needs an answer before it moves. */
+  get needs() { return this.st !== null && (this.tripped || this.flashy(this.st)); }
+  /** The question is on screen. */
+  get asking() { return this.canAsk && this.choice === null && (this.forceAsk || (this.want && this.needs && !this.viewYes)); }
+  /** The look moves (or will, once drawn). */
+  get playing() { return this.want && !this.asking && (!this.needs || this.yes); }
+  attach(player) { this.player = player; this.apply(); }
+  /** A new look, from anywhere. Once the meter has found flashing, the question stays until it is answered,
+   *  so quick changes (by the visitor or a page around the player) cannot get past it. */
+  show(st) { const fresh = this.st === null || encode(st) !== encode(this.st); this.st = st; if (fresh && this.choice !== null) this.tripped = false; if (this.player) { this.player.show(st); this.apply(); } }
+  /** The Play / Pause button. Play on a look that needs an answer asks (first time), or plays it for this page view after Keep still. */
+  toggle() {
+    if (this.asking) return;
+    if (this.playing) { this.want = false; } else { this.want = true; if (this.needs && !this.yes && this.choice === 'still') this.viewYes = true; }
+    this.apply();
+  }
+  answer(play) {
+    this.choice = play ? 'play' : 'still'; this.forceAsk = false; this.viewYes = play; this.want = play;
+    saveChoice(this.store, this.choice); this.apply();
+  }
+  /** Forget the answer and ask again now. */
+  reset() { clearChoice(this.store); this.choice = null; this.viewYes = false; this.forceAsk = true; this.want = !this.reduced; this.apply(); }
+  /** The live meter caught flashing before an answer: the question, at once. Where the question cannot be
+   *  shown (the product page demo, an embed without storage) the look stays a still picture. After Play the
+   *  meter is off, so this never happens then. */
+  stopped() { if (this.yes) return; this.tripped = true; if (!this.canAsk) this.want = false; this.apply(); }
+  /** The page around an embed covered, filtered or hid it before an answer: pause. */
+  pause() { this.want = false; this.apply(); }
   apply() {
     const p = this.player;
-    if (!p) return;
-    if (!this.allowed) { p.flashOk = false; p.blank(); return; }
-    p.flashOk = !this.netAlways && this.st !== null && this.okKey === Consent.key(this.st); // the net is off only for the look Play was pressed on
+    if (!p || this.st === null) return;
+    if (this.asking) { p.flashOk = false; p.blank(); return; }
+    p.flashOk = this.yes; // after Play the meter never interferes
     p.release();
-    if (this.want) p.play(); else p.pause();
+    if (this.playing) p.play(); else p.pause();
   }
 }
 

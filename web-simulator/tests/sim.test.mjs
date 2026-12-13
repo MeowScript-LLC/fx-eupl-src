@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { compile, Segment, listEffects, PALETTE_OFF, START_MS, FRAME_MS } from '../src/sim/engine/engine.js';
-import { cleanText, decode, encode, newState, parseEffect, parsePresets, readColor, readHost, segment, toWinLink, toWledJson, withEffect, isWhole, overlaps, linkable, MAX_SEGS } from '../src/scripts/sim/codec.js';
-import { stripFit, averageDots, liftColors, LIFT, DOT_KEEP, STRIP_PITCH, DOT_PITCH, layout, mustAsk, probe, probeSend, SEND_LENGTHS, SEND_MATRICES, SEND_STRIP_ON_MATRIX, WHITE_MODES, sendRuns, compose, build, Player, Consent } from '../src/scripts/sim/player.js';
+import { onFlashList, cleanText, decode, encode, newState, parseEffect, parsePresets, readColor, readHost, segment, toWinLink, toWledJson, withEffect, isWhole, overlaps, linkable, MAX_SEGS } from '../src/scripts/sim/codec.js';
+import { stripFit, averageDots, liftColors, LIFT, DOT_KEEP, STRIP_PITCH, DOT_PITCH, layout, mustAsk, probe, probeSend, SEND_LENGTHS, SEND_MATRICES, SEND_STRIP_ON_MATRIX, WHITE_MODES, sendRuns, compose, build, Player, Consent, PageGate, CHOICE_KEY, CHOICE_MS, readChoice, saveChoice, clearChoice } from '../src/scripts/sim/player.js';
 import { FlashMeter, LIMIT } from '../src/scripts/sim/flash.js';
 import { differences } from '../scripts/sim-source-gate.mjs';
 import { sourceFiles } from '../scripts/sim-source-package.mjs';
@@ -392,6 +392,88 @@ test('a yes to flashing holds for that exact look only', () => {
   c2.allow(mat);
   for (const m12 of [1, 2, 3, 4]) { const x = structuredClone(mat); x.segs[0].m12 = m12; assert.ok(!c2.allows(x), `m12=${m12}`); }
   const same = structuredClone(mat); assert.ok(c2.allows(same), 'same layout still allowed');
+});
+// ---------- flashing previews: asked once per device ----------
+const memStore = () => { const m = new Map(); return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); } }; };
+const blocked = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
+const fakePlayer = () => ({ flashOk: false, moving: false, black: 0, show() {}, blank() { this.black++; this.moving = false; }, release() {}, play() { this.moving = true; }, pause() { this.moving = false; } });
+const calmLook = newState({ segs: [withEffect(segment(), effects.get(63))] });
+const flashLook = newState({ segs: [withEffect(segment(), effects.get([...new Set(data.flash)][0]))] });
+const otherFlash = newState({ segs: [withEffect(segment(), effects.get([...new Set(data.flash)][5]))] });
+const isFlashy = (x) => x.segs.some((g) => onFlashList(g, new Set(data.flash)));
+const newGate = (o = {}) => { const g = new PageGate({ flashy: isFlashy, ...o }), p = fakePlayer(); g.attach(p); return { g, p }; };
+test('flashing previews: calm looks play at once, the first flashing look asks once, and the answer is kept', () => {
+  const store = memStore();
+  let { g, p } = newGate({ store }); g.show(calmLook);
+  assert.ok(!g.asking && g.playing && p.moving && !p.flashOk, 'calm look plays at once with the net on');
+  g.show(flashLook); assert.ok(g.asking && !p.moving && p.black > 0, 'first flashing look: the question, black under it');
+  g.answer(true); assert.ok(!g.asking && p.moving && p.flashOk, 'Play: it plays');
+  assert.equal(JSON.parse(store.m.get(CHOICE_KEY)).c, 'play');
+  g.show(otherFlash); assert.ok(!g.asking && p.moving, 'browsing to other flashing effects never asks again');
+  // a reload, a share link, a presets file, back and forward: a new page or a new look with the same storage
+  ({ g, p } = newGate({ store })); g.show(otherFlash);
+  assert.ok(!g.asking && g.playing && p.moving && p.flashOk, 'later visits and links never ask');
+});
+test('flashing previews: Keep still is kept too; the Play button still plays for this page view', () => {
+  const store = memStore();
+  let { g, p } = newGate({ store }); g.show(flashLook); g.answer(false);
+  assert.ok(!g.asking && !p.moving, 'Keep still: a still picture');
+  ({ g, p } = newGate({ store })); g.show(calmLook);
+  assert.ok(g.choice === 'still' && !g.asking && !g.playing && !p.moving, 'later visit starts still, no question');
+  g.show(flashLook); assert.ok(!g.asking && !p.moving);
+  g.toggle(); assert.ok(g.playing && p.moving && !g.asking, 'a small Play stays available');
+  assert.equal(JSON.parse(store.m.get(CHOICE_KEY)).c, 'still', 'and the kept answer is not changed by it');
+});
+test('flashing previews: change forgets the answer and asks again', () => {
+  const store = memStore();
+  const { g, p } = newGate({ store }); g.show(calmLook); g.show(flashLook); g.answer(true);
+  g.reset(); assert.ok(!store.m.has(CHOICE_KEY) && g.choice === null && g.asking && !p.moving, 'asked again right away, even over a calm look');
+  g.answer(false); assert.equal(JSON.parse(store.m.get(CHOICE_KEY)).c, 'still');
+});
+test('flashing previews: the answer expires after 12 months, a date in the future or junk is not used', () => {
+  const store = memStore(), now = Date.UTC(2027, 0, 1);
+  saveChoice(store, 'play', now - CHOICE_MS + 60000); assert.equal(readChoice(store, now), 'play', 'just under 12 months');
+  saveChoice(store, 'play', now - CHOICE_MS); assert.equal(readChoice(store, now), null, '12 months: asked again');
+  assert.ok(!store.m.has(CHOICE_KEY), 'and the old answer is removed');
+  saveChoice(store, 'play', now + 3600000); assert.equal(readChoice(store, now), null, 'future date');
+  for (const junk of ['play', '{"c":"yes","t":1}', '{"c":"play"}', '[]', '{']) { store.m.set(CHOICE_KEY, junk); assert.equal(readChoice(store, now), null, junk); }
+  const { g } = newGate({ store, now }); g.show(flashLook); assert.ok(g.asking, 'an expired answer asks');
+  clearChoice(store); clearChoice(null); clearChoice(blocked);
+});
+test('flashing previews: blocked storage falls back to this page view; the embed shows a still picture instead', () => {
+  assert.equal(readChoice(blocked), null); assert.equal(saveChoice(blocked, 'play'), false); assert.equal(readChoice(null), null);
+  let { g, p } = newGate({ store: blocked }); g.show(flashLook); assert.ok(g.asking);
+  g.answer(true); assert.ok(p.moving, 'the answer holds for this page view');
+  g.show(otherFlash); assert.ok(!g.asking && p.moving);
+  ({ g, p } = newGate({ store: null, canAsk: false, netAlways: true })); g.show(calmLook);
+  assert.ok(g.playing && p.moving, 'embed without storage: calm looks play');
+  g.show(flashLook); assert.ok(!g.asking && !g.playing && !p.moving, 'a flashing look stays a still picture, no question');
+});
+test('flashing previews: reduced motion never starts anything by itself, whatever is kept', () => {
+  const store = memStore(); saveChoice(store, 'play');
+  const { g, p } = newGate({ store, reduced: true }); g.show(flashLook);
+  assert.ok(!g.asking && !g.playing && !p.moving, 'still, without a question');
+  g.toggle(); assert.ok(g.playing && p.moving, 'Play plays');
+  const r = newGate({ store: memStore(), reduced: true }); r.g.show(flashLook);
+  assert.ok(!r.g.asking && !r.p.moving, 'no answer yet: still, no question until Play');
+  r.g.toggle(); assert.ok(r.g.asking, 'Play on a flashing look asks the first time');
+});
+test('flashing previews: before an answer the meter only finds flashing (the question at once); after Play it never interferes', () => {
+  // no answer yet: a calm looking look that the meter catches is covered by the first question
+  let { g, p } = newGate({ store: memStore() }); g.show(calmLook); g.stopped();
+  assert.ok(g.asking && !p.moving);
+  const calm2 = structuredClone(calmLook); calm2.bri = 1; g.show(calm2); g.show(calmLook);
+  assert.ok(g.asking && !p.moving, 'quick changes cannot get past the question');
+  g.answer(true); assert.ok(p.moving && p.flashOk, 'Play: the meter is off');
+  g.stopped(); assert.ok(p.moving && p.flashOk && !g.asking, 'a late report changes nothing after Play');
+  // the embed: the same, inside its own storage
+  const store = memStore(); saveChoice(store, 'play');
+  ({ g, p } = newGate({ store })); g.show(flashLook);
+  assert.ok(p.moving && p.flashOk && !g.asking, 'kept Play: flashing looks play untouched');
+  g.show(otherFlash); assert.ok(p.moving && p.flashOk);
+  // the product page demo never asks: what the meter catches there stays a still picture
+  ({ g, p } = newGate({ store: null, canAsk: false, flashy: () => false })); g.show(calmLook); g.stopped();
+  assert.ok(!g.asking && !p.moving, 'demo: still picture, no question');
 });
 test('flashing effects are marked', () => {
   const flash = new Set(data.flash);

@@ -61,6 +61,7 @@ const jsonLd = JSON.stringify([
           <p class="now" aria-hidden="true"><span id="now-fx"></span><span id="now-pal"></span></p>
           <div class="vw" id="vw" role="group" aria-label={ui.viewGroup}><button type="button" data-view="led" aria-pressed="true">{ui.viewLed}</button><button type="button" data-view="line" aria-pressed="false">{ui.viewLine}</button></div>
         </div>
+        <button type="button" id="fchoice" class="fchoice" hidden><span id="fchoice-s"></span> <span aria-hidden="true">&middot;</span> {ui.flashChoiceChange}</button>
         <p id="note" class="small" aria-live="polite"></p>
         <noscript><p class="small">{ui.noscript}</p></noscript>
       </div>
@@ -97,7 +98,6 @@ const jsonLd = JSON.stringify([
         <p id="oanote" class="small" hidden>{ui.openAppNote} <a href={l('/get/')}>{ui.openAppGet}</a></p>
         <p id="oamsg" class="small" role="status"></p>
         <p id="msg" class="small" role="status"></p>
-        <label class="chk small" id="cjyes-l" hidden><input type="checkbox" id="cjyes" /><span>{ui.realLight}</span></label>
         <p id="cjmsg" class="small" role="status"></p>
         <textarea id="out" rows="3" readonly hidden aria-label={ui.share}></textarea>
         <figure id="qrbox" hidden></figure>
@@ -119,7 +119,6 @@ const jsonLd = JSON.stringify([
         <section class="panel" id="p-send" aria-labelledby="h-send"><h2 id="h-send">{ui.sendTitle}</h2>
           <div class="pcols"><div><p>{ui.sendText}</p><p class="small">{ui.sendWhy}</p></div>
             <div><div class="f"><label for="ip">{ui.sendLabel}</label><input id="ip" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder={ui.sendPh} /></div>
-            <label class="chk small" id="sendyes-l" hidden><input type="checkbox" id="sendyes" /><span>{ui.realLight}</span></label>
             <div class="bar"><button type="button" class="b p" id="send" disabled data-no-track>{ui.sendOpen}</button><button type="button" class="b" id="sendcopy" disabled>{ui.sendCopy}</button></div>
             <p id="sendmsg" class="small" role="status"></p></div>
           </div>
@@ -201,10 +200,14 @@ const jsonLd = JSON.stringify([
      scroll the stage away like everything else. */
   @media (max-width: 959px) { .sim .stage { margin: 0 -1rem; padding: .5rem 1rem .25rem; background: #0a0a0b; box-shadow: 0 12px 16px -12px #0a0a0b; } }
   @media (max-width: 959px) and (min-height: 560px) { .sim .stage { position: sticky; top: 0; } }
+  /* The light box is a raised tile: a top-lit bezel with a fine highlight on its top edge, a faint shade on
+     the bottom edge and a soft shadow below; the screen sits in it with rounded corners (22 px tile minus the
+     6 px bezel). Nothing lies over the LEDs. */
   .sim .screen {
-    position: relative; border-radius: 22px; overflow: hidden; background: #050507;
-    box-shadow: 0 0 0 1px var(--line), 0 1px 0 0 rgb(255 255 255 / .06) inset;
+    position: relative; border-radius: 22px; padding: 6px; background: linear-gradient(180deg, #17151f, #0b0a10);
+    box-shadow: 0 0 0 1px rgb(255 255 255 / .1), inset 0 1px 0 rgb(255 255 255 / .14), inset 0 -1px 0 rgb(0 0 0 / .45), 0 2px 6px rgb(0 0 0 / .35), 0 22px 44px -18px rgb(0 0 0 / .75);
   }
+  .sim .screen canvas { border-radius: 16px; background: #050507; box-shadow: 0 0 0 1px rgb(0 0 0 / .6), 0 1px 0 1px rgb(255 255 255 / .05); }
   /* The light around the stage: one blurred layer of its own. Only its color and opacity change. */
   .sim .halo { position: absolute; z-index: -1; left: 8%; right: 8%; top: 12%; bottom: 22%; border-radius: 40%; pointer-events: none;
     background-color: rgb(var(--glow)); opacity: var(--glow-a); filter: blur(56px); transform: translateZ(0); transition: background-color .3s linear, opacity .3s linear; }
@@ -239,12 +242,21 @@ const jsonLd = JSON.stringify([
   .sim .dotnote { position: absolute; left: 0; right: 0; bottom: .55rem; margin: 0; text-align: center; font-size: .75rem; color: var(--mute); pointer-events: none; }
   .sim.wait .dotnote { display: none; }
   .sim #note, .sim .stage > noscript { order: 4; flex: 0 0 100%; }
+  /* Flashing previews: on / off, and change: a quiet text button under the light, once answered. */
+  .sim .fchoice { order: 3; flex: 0 0 auto; min-height: 32px; margin: .35rem 0 0; padding: 0 .25rem; border: 0; background: none; color: var(--mute); font-size: .8125rem; cursor: pointer; text-decoration: underline; text-decoration-color: rgb(255 255 255 / .25); text-underline-offset: 3px; }
+  .sim .fchoice:hover { color: #fff; } .sim .fchoice:focus-visible { outline: 2px solid var(--acc-ink); outline-offset: 2px; border-radius: 6px; }
   .sim .now { margin: .75rem 0 0; min-width: 0; font-size: .8rem; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; align-self: center; }
   .sim .now span:first-child { color: #fff; font-weight: 600; font-size: .9rem; margin-right: .6rem; }
   /* One line: the effect name first, then the palette; when it does not fit the end is cut with an ellipsis. */
   /* The flashing light warning: covers the whole picture, opaque, until it is answered once. */
-  .sim .warn { position: absolute; inset: 0; z-index: 2; background: #0a0a0b; border: 1px solid #f59e0b; border-radius: 22px; padding: 1rem 1.2rem; overflow: auto; font-size: .9rem; display: flex; flex-direction: column; justify-content: center; } .sim .warn[hidden] { display: none; } .sim .warn p { margin: .3rem 0; color: #e5e7eb; max-width: 44rem; } .sim .warn strong { color: #fff; }
+  .sim .warn { position: absolute; inset: 6px; z-index: 2; background: #0a0a0b; border-radius: 16px; padding: 1rem 1.2rem; overflow: auto; font-size: .9rem; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; } .sim .warn[hidden] { display: none; } .sim .warn p { margin: .3rem 0; color: #e5e7eb; max-width: 44rem; } .sim .warn strong { color: #fff; }
   .sim .warn .short { display: none; }
+  /* Play green, Keep still a calm slate, side by side in the middle (white text: 5.0:1 and 7.6:1). */
+  .sim .warn .bar { justify-content: center; gap: .6rem; }
+  .sim .warn .b { min-height: 44px; min-width: 8rem; justify-content: center; padding: 0 1.25rem; border: 2px solid transparent; font-size: 1rem; font-weight: 600; }
+  .sim .warn #warn-play { background: #15803d; } .sim .warn #warn-play:hover { background: #166534; border-color: transparent; }
+  .sim .warn #warn-still { background: #475569; } .sim .warn #warn-still:hover { background: #334155; border-color: transparent; }
+  .sim .warn .b:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
   @media (max-width: 639px) { .sim .warn { padding: .6rem .8rem; font-size: .85rem; justify-content: flex-start; } .sim .warn .long { display: none; } .sim .warn .short { display: inline; } .sim .warn p { margin: .15rem 0 .45rem; line-height: 1.35; } .sim .warn .bar { margin-top: .2rem; } }
   .sim.wait .halo { opacity: 0; transition: none; }
   .sim .status { position: absolute; inset: 45% 0 auto; text-align: center; color: var(--mute); pointer-events: none; margin: 0; } .sim .status:empty { display: none; }

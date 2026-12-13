@@ -2,6 +2,7 @@
 // Playable demo on the product page. Nothing but this small block loads until it is close to the
 // viewport (or, with data saver or reduced motion, until the button is pressed). The player is an
 // isolated page (/wled/embed/?demo=1), so the product page gets no extra script and no new rules.
+// The box is the raised tile around the player, which draws the bezel and the screen inside it.
 import { simCopy } from '../../lib/sim/copy-index.mjs';
 import { localizePath } from '../../lib/i18n/index.mjs';
 import { SOURCE_URL } from '../../lib/sim/release.mjs';
@@ -13,7 +14,7 @@ const c = simCopy(lang);
     <div class="max-w-xl mx-auto px-6 text-center">
       <h2 id="light-demo-h" class="text-3xl font-bold mb-3">{c.demo.title}</h2>
       <p class="text-gray-300 mb-5">{c.demo.text}</p>
-      <div id="light-demo" class="rounded-3xl border border-white/15 overflow-hidden bg-black" style="height:360px;display:grid;place-items:center" data-src="/wled/embed/?demo=1" data-title={c.demo.frame}>
+      <div id="light-demo" class="rounded-3xl overflow-hidden" style="height:360px;display:grid;place-items:center;border:1px solid rgb(255 255 255 / .1);border-top-color:rgb(255 255 255 / .2);background:linear-gradient(180deg,#17151f,#0b0a10);box-shadow:0 2px 6px rgb(0 0 0 / .35),0 22px 44px -18px rgb(0 0 0 / .75),0 28px 70px -36px rgb(168 85 247 / .35)" data-src="/wled/embed/?demo=1" data-title={c.demo.frame}>
         <button type="button" class="px-6 min-h-11 rounded-full border border-cyan-500/50 text-white">{c.demo.start}</button>
       </div>
       <p class="text-sm mt-3"><a class="text-cyan-400 underline" href={localizePath('/wled/simulator/', lang)}>{c.demo.full}</a> <span class="text-gray-400">&middot;</span> <a class="text-gray-400 underline" href={SOURCE_URL} data-source>{c.meta.source}</a></p>

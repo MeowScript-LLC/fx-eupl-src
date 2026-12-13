@@ -39,7 +39,7 @@ test('flash warning: flash list and vectors', () => {
   assert.deepEqual(list.fastSpeed.effects.map((e) => e.id), FAST_FLASH);
   assert.equal(list.fastSpeed.atLeast, 128); assert.equal(list.fastSpeed.anyEffectAtLeast, 200);
   const known = new Set(effects.keys());
-  // Every received look asks first (on the web: the cover before anything is drawn, PageGate).
+  // A look on the flash list waits for the one question per device (on the web: PageGate, asked once).
   // onFlashList: the list and speed rules alone (codec.js onFlashList, not a gate), still used for the own look.
   for (const v of vec('sim_link_flash_vectors.json').flash) {
     assert.equal(v.needsWarning, true, JSON.stringify(v));
@@ -165,26 +165,26 @@ test('leaving a look with a yes clears the meters only when it was on screen for
 test('the still picture has no demo buttons', () => {
   assert.match(readFileSync('src/scripts/sim/embed.js', 'utf8'), /if \(demo && !STILL\) \{\n  \$\('demo'\)\.hidden = false;/);
 });
-test('every way onto a real light waits for the warning and a tick on the real light line, for this exact look and one use', async () => {
+test('every way onto a real light waits for the test run of the look, with no tick, and a flashing look gets one plain line', async () => {
   const c = (await import('../src/lib/sim/copy.en.mjs')).ui;
-  assert.equal(c.realLight, 'Real lights can look different from this preview and this look can flash on your light.');
   const app = readFileSync('src/scripts/sim/app.js', 'utf8');
-  assert.match(app, /const said = pageGate\.allowed && yes\[route\] === k;/);
-  assert.match(app, /ready: said && known && !overlap && Boolean\(player\)/);
+  assert.match(app, /ready: known && !overlap && Boolean\(player\)/);
   assert.match(app, /const on = Boolean\(host\) && r\.ready && link;/);
   assert.match(app, /\$\('cj'\)\.disabled = !c\.ready;/);
-  assert.match(app, /\$\('cj'\)\.addEventListener\('click', \(\) => \{ if \(sendReady\('cj'\)\.ready\) \{ copyRoute\(JSON\.stringify\(toWledJson\(st, effects\)\), 'cjmsg'\); used\('cj'\); \} \}\);/);
-  // no address on the light link; it opens on click and middle click, then the tick is used
+  assert.match(app, /\$\('cj'\)\.addEventListener\('click', \(\) => \{ if \(sendReady\(\)\.ready\) \{ copyRoute\(JSON\.stringify\(toWledJson\(st, effects\)\), 'cjmsg'\); used\(\); \} \}\);/);
+  // no address on the light link; it opens on click and middle click
   assert.match(readFileSync('src/components/sim/SimulatorPage.astro', 'utf8'), /<button type="button" class="b p" id="send" disabled data-no-track>/);
-  assert.match(app, /window\.open\(toWinLink\(st, h\), '_blank', 'noopener,noreferrer'\); used\('send'\);/);
+  assert.match(app, /window\.open\(toWinLink\(st, h\), '_blank', 'noopener,noreferrer'\); used\(\);/);
   assert.match(app, /\$\('send'\)\.addEventListener\('auxclick', \(e\) => \{ if \(e\.button === 1\)/);
   // nothing of a route stays in the text box
-  assert.match(app, /const used = \(route\) => \{ yes\[route\] = null; clearOut\(\); sendLink\(\); \};/);
+  assert.match(app, /const used = \(\) => \{ clearOut\(\); sendLink\(\); \};/);
   assert.match(app, /sendJudge\.measureSend\(/);
-  assert.doesNotMatch(app, /pageGate\.okKey === k/, 'Play alone is not enough any more');
+  assert.match(app, /const note = \(x\) => \(x\.untested \? ui\.untestedNote : x\.flashy \? ui\.flashSend : ''\);/, 'one line for a look that flashes');
+  assert.doesNotMatch(app, /yes\[route\]|sendyes|cjyes/, 'no tick boxes in the code');
   const page = readFileSync('src/components/sim/SimulatorPage.astro', 'utf8');
-  for (const id of ['sendyes', 'cjyes']) assert.match(page, new RegExp(`<input type="checkbox" id="${id}" /><span>\\{ui\\.realLight\\}</span>`));
-  for (const k of ['realLight', 'sendWait', 'sendWhole', 'overlapNote']) assert.ok(c[k] && !/[\u2013\u2014]/.test(c[k]), k);
+  assert.doesNotMatch(page, /sendyes|cjyes|realLight/, 'no tick boxes');
+  for (const k of ['flashSend', 'untestedNote', 'sendWhole', 'overlapNote']) assert.ok(c[k] && !/[–—]/.test(c[k]), k);
+  assert.equal(c.sendWait, undefined);
 });
 
 test('the test run for a real light never runs on the page; no answer means untested, never cached', async () => {
@@ -420,15 +420,23 @@ test('an older presets import is dropped, a parse timeout has its own message', 
   assert.match(readFileSync('src/scripts/sim/player.js', 'utf8'), /\?\? \{ presets: \[\], error: 'timeout' \}/);
   assert.equal(c.embed.openSim, 'Open in the simulator');
 });
-test('8l: the embed keeps the live net on after Play; the simulator only for the look Play was pressed on', () => {
+test('after Play nothing interferes: simulator and embed switch the meter off, a strobe renders unmodified', () => {
   const t = { now: 1000 };
-  for (const [netAlways, expect] of [[true, false], [false, true]]) {
-    const p = new Player(fakeDom(t), module, effects), g = new PageGate(true, netAlways); p.draw = () => {};
-    g.attach(p); g.show(look(WHITE)); g.answer(true);
-    assert.equal(p.flashOk, expect, `netAlways ${netAlways}`);
-    mock.restoreAll();
-  }
-  assert.match(readFileSync('src/scripts/sim/embed.js', 'utf8'), /new PageGate\(.*, true\);/);
+  const strobe = look('#v=1&s=96&g=25.200.128.0.128.128.16.0.ffffff.000000.000000');
+  const p = new Player(fakeDom(t), module, effects), g = new PageGate({ flashy: () => true }); p.draw = () => {};
+  let stops = 0; p.onflash = () => { stops++; g.stopped(); };
+  g.attach(p); g.show(strobe); assert.ok(g.asking); g.answer(true);
+  assert.equal(p.flashOk, true);
+  t.now += FADE_MS; const lum = [];
+  for (let f = 0; f < 200; f++) { t.now += 23; p.step(); lum.push(meanLum(p.buf)); }
+  let flips = 0; for (let i = 1; i < lum.length; i++) if (Math.abs(lum[i] - lum[i - 1]) > 0.5) flips++;
+  assert.ok(p.running && stops === 0 && flips > 20 && Math.max(...lum) > 0.9, `strobe shown as WLED shows it (${flips} changes)`);
+  // the same picture as the engine gives without the player: no dimming
+  const ref = build(module, effects, strobe, [], () => {}), buf = new Uint8ClampedArray(p.buf.length);
+  compose(p.parts, buf, p.bri, 1); assert.deepEqual([...buf], [...p.buf], 'the drawn buffer is the engine output');
+  assert.ok(ref.W === p.W);
+  mock.restoreAll();
+  assert.doesNotMatch(readFileSync('src/scripts/sim/embed.js', 'utf8'), /netAlways/, 'the embed keeps no net after Play');
 });
 
 test('regression test: tag characters, cleaning cost, whole-field numbers', () => {
@@ -499,38 +507,30 @@ test('popup strobe: the meter carries on when the size of the light changes too'
   assert.ok(flips <= LIMIT + 2, `${flips} changes`);
   mock.restoreAll();
 });
-test('warning first: nothing is drawn on a page before Play, whatever the page around it does', () => {
-  const t = { now: 1000 };
-  const p = new Player(fakeDom(t), module, effects), g = new PageGate(true);
+test('asked once: calm looks draw at once, a flashing look draws nothing until the one answer, the net blacks out', () => {
+  const t = { now: 1000 }, F = new Set(data.flash), flashy = (x) => x.segs.some((g) => g.on && onFlashList(g, F));
+  const p = new Player(fakeDom(t), module, effects), g = new PageGate({ flashy });
   const drawn = []; p.draw = function () { drawn.push(meanLum(this.buf)); };
   g.attach(p);
-  // the default look, then the popup and hash flood (a look every 80 ms), all before Play
-  g.show(look('#v=1&s=60&g=63.128.128.0.128.128.16.0.ff7a00.2000ff.0'));
-  for (let i = 0; i < 50; i++) { g.show(look(i % 2 ? BLACK : WHITE)); t.now += 80; }
-  assert.ok(drawn.length > 0 && drawn.every((v) => v === 0), 'only black before Play');
-  assert.ok(!p.running);
-  g.show(look(WHITE)); assert.equal(drawn.at(-1), 0);
-  g.answer(true); t.now += FADE_MS; p.compose(); p.draw();
-  assert.ok(p.running && drawn.at(-1) > 0, 'Play: it plays');
-  g.show(look('#v=1&s=60&g=9.200.128.0.128.128.16.0.ffffff.0.0')); assert.ok(p.running && !p.flashOk, 'own change: no question, live net still on');
-  g.show(look(WHITE), true); assert.ok(!g.allowed && !p.running && drawn.at(-1) === 0, 'a look from outside (link, back and forward, file, embed parent) is covered again');
-  g.answer(true); assert.ok(p.running && p.flashOk, 'Play on it: that exact look plays');
-  // the live net: a look of the visitor's own that flashes stops and brings the warning back
+  // a flashing look first, then the popup and hash flood (a flashing look every 80 ms): only black, the question stays
   const strobe = look('#v=1&s=96&g=25.200.128.0.128.128.16.0.ffffff.000000.000000');
-  let asked = 0; p.onflash = () => { asked++; g.ask(); };
-  g.show(strobe); for (let f = 0; f < 120 && p.running; f++) { t.now += 23; p.step(); }
-  assert.ok(asked === 1 && !g.allowed && !p.running, 'net stopped it and asked');
-  g.answer(true); for (let f = 0; f < 120; f++) { t.now += 23; p.step(); } assert.ok(p.running && asked === 1, 'Play on the warning: it flashes on purpose');
+  g.show(strobe);
+  for (let i = 0; i < 50; i++) { g.show(i % 2 ? strobe : look('#v=1&s=96&g=25.180.128.0.128.128.16.0.ffffff.000000.000000')); t.now += 80; }
+  assert.ok(g.asking && drawn.length > 0 && drawn.every((v) => v === 0) && !p.running, 'only black while the question is open');
+  // a calm look plays at once, net on
+  g.show(look(WHITE)); t.now += FADE_MS; p.compose(); p.draw();
+  assert.ok(!g.asking && p.running && !p.flashOk && drawn.at(-1) > 0, 'calm look: plays, net on');
+  // a calm-listed look that strobes anyway: the net blacks it out, then the first question
+  const g2 = new PageGate({ flashy: () => false }), p2 = new Player(fakeDom(t), module, effects); p2.draw = () => {};
+  let stops = 0; p2.onflash = () => { stops++; g2.stopped(); };
+  g2.attach(p2); g2.show(strobe); for (let f = 0; f < 120 && p2.running; f++) { t.now += 23; p2.step(); }
+  assert.ok(stops === 1 && g2.asking && !p2.running, 'net stopped it, then asked once');
+  g2.answer(true); for (let f = 0; f < 120; f++) { t.now += 23; p2.step(); } assert.ok(p2.running && stops === 1, 'Play: it flashes on purpose, never asked again');
+  g2.show(look('#v=1&s=96&g=25.180.128.0.128.128.16.0.ffffff.000000.000000')); assert.ok(!g2.asking && p2.running, 'and not for the next flashing look either');
   mock.restoreAll();
-  // a reload is a new page: it asks again
-  for (let k = 0; k < 5; k++) {
-    const p2 = new Player(fakeDom({ now: 1 }), module, effects), g2 = new PageGate(true), d2 = [];
-    p2.draw = function () { d2.push(meanLum(this.buf)); }; g2.attach(p2); g2.show(look(WHITE));
-    assert.ok(d2.every((v) => v === 0), 'reload: nothing before Play'); mock.restoreAll();
-  }
   // Keep still: still pictures, no motion until Play
-  const p3 = new Player(fakeDom({ now: 1 }), module, effects), g3 = new PageGate(true); p3.draw = () => {};
-  g3.attach(p3); g3.show(look(WHITE)); g3.answer(false); assert.ok(!p3.running && !p3.held);
+  const p3 = new Player(fakeDom({ now: 1 }), module, effects), g3 = new PageGate({ flashy }); p3.draw = () => {};
+  g3.attach(p3); g3.show(strobe); g3.answer(false); assert.ok(!p3.running && !p3.held && !g3.asking);
   mock.restoreAll();
 });
 test('warning wording, no dashes, phone version on narrow screens', async () => {
@@ -542,15 +542,20 @@ test('warning wording, no dashes, phone version on narrow screens', async () => 
   assert.match(readFileSync('src/components/sim/SimulatorPage.astro', 'utf8'), /<span class="long">\{ui\.flashText\}<\/span><span class="short">\{ui\.flashTextShort\}<\/span>/);
   assert.match(readFileSync('src/pages/wled/embed/index.astro', 'utf8'), /<span class="long">\{embed\.flashText\}<\/span><span class="short">\{embed\.flashTextShort\}<\/span>/);
 });
-test('the simulator and the embed show the warning on load and keep the answer in memory only', () => {
+test('the answer is kept only through player.js (one localStorage key, 12 months), never in a cookie or sent anywhere', () => {
   for (const f of ['src/scripts/sim/app.js', 'src/scripts/sim/embed.js']) {
     const c = readFileSync(f, 'utf8');
-    assert.match(c, /new PageGate\(/, f); assert.match(c, /\$\('warn'\)\.hidden = (false|STILL);/, f);
+    assert.match(c, /new PageGate\(\{/, f); assert.match(c, /choiceStore\(\)/, f);
     assert.doesNotMatch(c, /localStorage|sessionStorage|indexedDB|document\.cookie/, f);
   }
+  const pl = readFileSync('src/scripts/sim/player.js', 'utf8');
+  assert.equal((pl.match(/localStorage/g) || []).length, 1, 'one place reads storage');
+  assert.doesNotMatch(pl, /sessionStorage|indexedDB|document\.cookie|fetch\(|sendBeacon/);
+  assert.match(pl, /export const CHOICE_KEY = 'ms-flash-choice';/); assert.match(pl, /export const CHOICE_MS = 365 \* 24 \* 3600 \* 1000;/);
+  assert.match(readFileSync('src/scripts/sim/embed.js', 'utf8'), /const store = demo \? null : choiceStore\(\);/, 'the demo never asks and keeps nothing');
   const page = readFileSync('src/components/sim/SimulatorPage.astro', 'utf8');
-  assert.match(page, /\.sim \.warn \{ position: absolute; inset: 0; z-index: 2; background: #0a0a0b;/, 'opaque overlay over the whole picture');
-  assert.match(page, /\.sim\.wait \.halo \{ opacity: 0;/, 'no glow before Play');
+  assert.match(page, /\.sim \.warn \{ position: absolute; inset: 6px; z-index: 2; background: #0a0a0b;/, 'opaque overlay over the whole picture (the screen inside the 6 px bezel)');
+  assert.match(page, /\.sim\.wait \.halo \{ opacity: 0;/, 'no glow while asking');
   assert.match(readFileSync('src/pages/wled/embed/index.astro', 'utf8'), /#warn\{position:absolute;inset:0;z-index:2;overflow:auto;background:#050507;/);
 });
 test('a new look draws nothing until it has been judged; a look that waits shows black', () => {
