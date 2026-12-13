@@ -2,7 +2,7 @@
 // The simulator page. Plain DOM, no framework. State is one look (codec.js); the address bar and the
 // outputs follow it.
 import { parseEffect, newState, withEffect, encode, decode, toWledJson, toWinLink, readHost, linkable, overlaps, parsePresets, onFlashList, hex6, LIMITS, clampInt } from './codec.js';
-import { loadEffects, Player, Judge, PageGate, Consent, oncePer, choiceStore } from './player.js';
+import { loadEffects, Player, Judge, PageGate, Consent, oncePer, choiceStore, CHOICE_KEY } from './player.js';
 import { LIMIT } from './flash.js';
 
 const $ = (id) => document.getElementById(id);
@@ -235,6 +235,8 @@ $('play').addEventListener('click', () => {
 $('warn-play').addEventListener('click', () => { pageGate.answer(true); gate(); $('play').focus(); });
 $('warn-still').addEventListener('click', () => { pageGate.answer(false); gate(); $('play').focus(); });
 $('fchoice').addEventListener('click', () => { pageGate.reset(); gate(); });
+// Another open tab answered or reset the question: this page follows.
+addEventListener('storage', (e) => { if (e.key === CHOICE_KEY || e.key === null) { pageGate.sync(); gate(); } });
 $('again').addEventListener('click', () => update(true));
 $('rnd').addEventListener('click', async () => {
   // Only calm looks: off the fast list and under the flash limit in a test run (in the worker).

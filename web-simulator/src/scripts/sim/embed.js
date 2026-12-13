@@ -1,6 +1,6 @@
 /*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.5 */
 import { decode, encode, newState, parseEffect, segment, withEffect, onFlashList } from './codec.js';
-import { loadEffects, Player, PageGate, oncePer, choiceStore } from './player.js';
+import { loadEffects, Player, PageGate, oncePer, choiceStore, CHOICE_KEY } from './player.js';
 const $ = (id) => document.getElementById(id);
 const data = JSON.parse($('d').textContent);
 const effects = new Map(data.effects.map((e) => [e[0], parseEffect(e)]));
@@ -82,6 +82,8 @@ $('play').onclick = () => { if (pageGate.asking) { $('wp').focus(); return; } pa
 $('wp').onclick = () => { pageGate.answer(true); gate(); $('play').focus(); };
 $('ws').onclick = () => { pageGate.answer(false); gate(); $('play').focus(); };
 $('fc').onclick = () => { pageGate.reset(); gate(); };
+// Another open tab (in the same storage) answered or reset the question: this player follows.
+if (store) addEventListener('storage', (e) => { if (e.key === CHOICE_KEY || e.key === null) { pageGate.sync(); if (!STILL) gate(); } });
 // A new look from the address takes effect at most once a second, so the page around the player
 // cannot make it flash by changing the address quickly.
 addEventListener('hashchange', oncePer(1000, () => {

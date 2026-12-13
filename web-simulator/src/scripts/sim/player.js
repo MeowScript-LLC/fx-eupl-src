@@ -224,10 +224,10 @@ export function readChoice(store, now = Date.now()) {
   if (!store) return null;
   try {
     const raw = store.getItem(CHOICE_KEY); if (!raw) return null;
-    const v = JSON.parse(raw);
+    let v = null; try { v = JSON.parse(raw); } catch { v = null; } // unparseable: removed below
     if ((v?.c === 'play' || v?.c === 'still') && Number.isFinite(v.t) && v.t <= now + 60000 && now - v.t < CHOICE_MS) return v.c;
     store.removeItem(CHOICE_KEY);
-  } catch { /* unreadable: asked again */ }
+  } catch { /* storage refused: asked again */ }
   return null;
 }
 export function saveChoice(store, c, now = Date.now()) {
@@ -274,6 +274,15 @@ export class PageGate {
   answer(play) {
     this.choice = play ? 'play' : 'still'; this.forceAsk = false; this.viewYes = play; this.want = play;
     saveChoice(this.store, this.choice); this.apply();
+  }
+  /** Another tab answered or reset (storage event): follow it. A new answer closes the question here; a reset
+   *  asks again when a look needs it. */
+  sync(now = Date.now()) {
+    const c = readChoice(this.store, now);
+    if (c === this.choice) return;
+    this.choice = c; this.forceAsk = false; this.viewYes = c === 'play';
+    this.want = !this.reduced && c !== 'still';
+    this.apply();
   }
   /** Forget the answer and ask again now. */
   reset() { clearChoice(this.store); this.choice = null; this.viewYes = false; this.forceAsk = true; this.want = !this.reduced; this.apply(); }

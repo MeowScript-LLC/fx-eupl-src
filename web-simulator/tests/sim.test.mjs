@@ -436,9 +436,18 @@ test('flashing previews: the answer expires after 12 months, a date in the futur
   saveChoice(store, 'play', now - CHOICE_MS); assert.equal(readChoice(store, now), null, '12 months: asked again');
   assert.ok(!store.m.has(CHOICE_KEY), 'and the old answer is removed');
   saveChoice(store, 'play', now + 3600000); assert.equal(readChoice(store, now), null, 'future date');
-  for (const junk of ['play', '{"c":"yes","t":1}', '{"c":"play"}', '[]', '{']) { store.m.set(CHOICE_KEY, junk); assert.equal(readChoice(store, now), null, junk); }
+  for (const junk of ['play', '{"c":"yes","t":1}', '{"c":"play"}', '[]', '{']) { store.m.set(CHOICE_KEY, junk); assert.equal(readChoice(store, now), null, junk); assert.ok(!store.m.has(CHOICE_KEY), `${junk}: removed`); }
   const { g } = newGate({ store, now }); g.show(flashLook); assert.ok(g.asking, 'an expired answer asks');
   clearChoice(store); clearChoice(null); clearChoice(blocked);
+});
+test('flashing previews: another tab answering or resetting is followed (storage event, sync)', () => {
+  const store = memStore();
+  const a = newGate({ store }), b = newGate({ store });
+  a.g.show(flashLook); b.g.show(flashLook); assert.ok(a.g.asking && b.g.asking);
+  a.g.answer(true); b.g.sync(); assert.ok(!b.g.asking && b.p.moving && b.p.flashOk, 'Play in the other tab: plays here too');
+  a.g.reset(); b.g.sync(); assert.ok(b.g.asking && !b.p.moving, 'change in the other tab: asked here too');
+  a.g.answer(false); b.g.sync(); assert.ok(!b.g.asking && !b.p.moving && b.g.choice === 'still', 'Keep still there: still here');
+  b.g.sync(); assert.equal(b.g.choice, 'still', 'nothing new: no change');
 });
 test('flashing previews: blocked storage falls back to this page view; the embed shows a still picture instead', () => {
   assert.equal(readChoice(blocked), null); assert.equal(saveChoice(blocked, 'play'), false); assert.equal(readChoice(null), null);
