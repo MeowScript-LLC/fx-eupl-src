@@ -59,7 +59,7 @@ export const body = {
     { q: 'Is this made by the WLED team?', a: 'No. MeowScript LLC makes it on its own. Not affiliated with or endorsed by the WLED project.' },
   ],
   credit: { title: 'Source code and license', text: 'Based on WLED by Christian Schwinne and contributors. Modified by MeowScript LLC. Licensed under the EUPL 1.2.', link: 'Source code and license', notice: 'License, credits and files', terms: 'Terms of use for the web tools', safety: 'Safety notice' },
-  links: { title: 'Related', items: [ ['/guides/wled-effects-list-live-preview/', 'WLED effects list'], ['/guides/wled-presets-boot-preset/', 'Presets and the boot preset'], ['/guides/wled-2d-matrix-setup/', 'Set up a 2D matrix'], ['/apps/wled-max/', 'WLED Max for iOS and Android'] ] },
+  links: { title: 'Related', items: [ ['/guides/wled-effect-simulator/', 'How to use the simulator'], ['/guides/wled-effects-list-live-preview/', 'WLED effects list'], ['/guides/wled-presets-boot-preset/', 'Presets and the boot preset'], ['/guides/wled-2d-matrix-setup/', 'Set up a 2D matrix'], ['/apps/wled-max/', 'WLED Max for iOS and Android'] ] },
 };
 export const card = {
   h1: 'QR card for a controller box',

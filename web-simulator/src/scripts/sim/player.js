@@ -1,4 +1,4 @@
-/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.3 */
+/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.4 */
 // Draws a look on a canvas. One engine instance per segment.
 import { compile, Segment, FRAME_MS } from '../../sim/engine/engine.js';
 import { FlashMeter, LIMIT, FIELD, view } from './flash.js';

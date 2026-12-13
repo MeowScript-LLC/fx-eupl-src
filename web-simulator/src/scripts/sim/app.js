@@ -1,4 +1,4 @@
-/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.3 */
+/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.4 */
 // The simulator page. Plain DOM, no framework. State is one look (codec.js); the address bar and the
 // outputs follow it.
 import { parseEffect, newState, withEffect, encode, decode, toWledJson, toWinLink, readHost, linkable, overlaps, parsePresets, onFlashList, hex6, LIMITS, clampInt } from './codec.js';
