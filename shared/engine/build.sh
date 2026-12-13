@@ -25,7 +25,7 @@ mkdir -p "$OUTDIR"
 
 echo "=== Compiling WLED Effect Engine to WASM (with Particle System) ==="
 
-emcc \
+em++ \
   "$SRCDIR/wled_wasm_bridge.cpp" \
   "$SRCDIR/wled_wasm_service.cpp" \
   "$SRCDIR/FX.cpp" \
@@ -43,7 +43,7 @@ emcc \
   -std=c++17 \
   -O2 \
   -Wno-vla-cxx-extension \
-  -s EXPORTED_FUNCTIONS='["_wled_init","_wled_set_effect","_wled_set_custom","_wled_set_options","_wled_set_audio","_wled_tick","_wled_get_pixels","_wled_get_pixel_count","_wled_get_mode_count","_wled_dump_palette","_wled_get_seg_palette","_malloc","_free"]' \
+  -s EXPORTED_FUNCTIONS='["_wled_init","_wled_set_effect","_wled_set_custom","_wled_set_options","_wled_set_audio","_wled_tick","_wled_get_pixels","_wled_get_pixel_count","_wled_get_mode_count","_wled_dump_palette","_wled_get_seg_palette","_wled_perlin_probe","_malloc","_free"]' \
   -s EXPORTED_RUNTIME_METHODS='["ccall","cwrap","HEAPU8"]' \
   -s ALLOW_MEMORY_GROWTH=1 \
   -s INITIAL_MEMORY=8388608 \

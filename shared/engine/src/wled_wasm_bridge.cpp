@@ -144,6 +144,19 @@ int wled_get_seg_palette() {
     return (int)strip.getFirstSelectedSeg().palette;
 }
 
+EMSCRIPTEN_KEEPALIVE
+int wled_perlin_probe(int kind, uint32_t x, uint32_t y, uint32_t z) {
+    switch (kind) {
+        case 1: return perlin8((uint16_t)x);
+        case 2: return perlin8((uint16_t)x, (uint16_t)y);
+        case 3: return perlin8((uint16_t)x, (uint16_t)y, (uint16_t)z);
+        case 4: return perlin16(x);
+        case 5: return perlin16(x, y);
+        case 6: return perlin16(x, y, z);
+        default: return -1;
+    }
+}
+
 extern void _wled_set_external_audio(float volumeSmth, float volumeRaw, uint8_t samplePeak,
                                      float majorPeak, float magnitude, uint8_t maxVol,
                                      uint8_t binNum, const uint8_t* fftResult16);

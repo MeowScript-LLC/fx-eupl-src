@@ -7,7 +7,7 @@
  * Copyright (c) 2013 FastLED, MIT License (see NOTICE).
  *
  * Modifications Copyright (c) 2026 MeowScript LLC, licensed under EUPL-1.2.
- * Modified by MeowScript LLC in 2026, last modified on 2026-05-08.
+ * Modified by MeowScript LLC in 2026, last modified on 2026-11-27.
  */
 
 #pragma once
@@ -235,8 +235,15 @@ int8_t qadd7(int8_t i, int8_t j);
 uint8_t blend8(uint8_t a, uint8_t b, uint8_t amountOfB);
 CRGB blend(const CRGB& p1, const CRGB& p2, uint8_t amountOfP2);
 
-uint8_t perlin8(uint16_t x, uint16_t y = 0, uint16_t z = 0);
-uint16_t perlin16(uint32_t x, uint32_t y = 0, uint32_t z = 0);
+int32_t perlin1D_raw(uint32_t x, bool is16bit = false);
+int32_t perlin2D_raw(uint32_t x, uint32_t y, bool is16bit = false);
+int32_t perlin3D_raw(uint32_t x, uint32_t y, uint32_t z, bool is16bit = false);
+uint16_t perlin16(uint32_t x);
+uint16_t perlin16(uint32_t x, uint32_t y);
+uint16_t perlin16(uint32_t x, uint32_t y, uint32_t z);
+uint8_t perlin8(uint16_t x);
+uint8_t perlin8(uint16_t x, uint16_t y);
+uint8_t perlin8(uint16_t x, uint16_t y, uint16_t z);
 #define inoise8 perlin8
 #define inoise16 perlin16
 
