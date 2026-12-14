@@ -1,4 +1,4 @@
-/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.5 */
+/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.6 */
 // Flash meter for what the light shows (after brightness and segments). Not a medical test.
 // Thresholds of WCAG 2.3.1: a transition is a change of 10% or more in relative luminance with the
 // darker side below 0.8 (general flash), or a change of 20% or more in saturated red (red flash).

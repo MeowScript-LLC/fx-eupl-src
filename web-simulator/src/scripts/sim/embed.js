@@ -1,4 +1,4 @@
-/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.5 */
+/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.6 */
 import { decode, encode, newState, parseEffect, segment, withEffect, onFlashList } from './codec.js';
 import { loadEffects, Player, PageGate, oncePer, choiceStore, CHOICE_KEY } from './player.js';
 const $ = (id) => document.getElementById(id);

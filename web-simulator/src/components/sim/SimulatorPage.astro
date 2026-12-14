@@ -4,6 +4,9 @@
 import Layout from '../../layouts/Layout.astro';
 import LangSwitch from '../LangSwitch.astro';
 import Footer from '../Footer.astro';
+import ToolAppCta from '../ToolAppCta.astro';
+import InstallBar from '../InstallBar.astro';
+import { APPLE_APP_ID } from '../../lib/wledmax/stores.mjs';
 import data from '../../sim/engine/effects.json';
 import wasmUrl from '../../sim/engine/effects.wasm?url';
 import { parseEffect } from '../../scripts/sim/codec.js';
@@ -27,7 +30,7 @@ const jsonLd = JSON.stringify([
 ]);
 ---
 
-<Layout lang={lang} title={meta.title} description={meta.description} jsonLd={jsonLd} noindex={SIM_DRAFT} ogImage={OG_IMAGE} ogImageAlt={meta.ogAlt} alternates={[{ hreflang: 'en', href: `${SITE}/wled/simulator/` }, { hreflang: 'x-default', href: `${SITE}/wled/simulator/` }]} metaCsp>
+<Layout lang={lang} title={meta.title} description={meta.description} jsonLd={jsonLd} noindex={SIM_DRAFT} appleAppId={APPLE_APP_ID} ogImage={OG_IMAGE} ogImageAlt={meta.ogAlt} alternates={[{ hreflang: 'en', href: `${SITE}/wled/simulator/` }, { hreflang: 'x-default', href: `${SITE}/wled/simulator/` }]} metaCsp>
   <main class="sim">
     <nav class="top" aria-label={meta.home}>
       <a class="logo" href={l('/')}><img src="/images/meowscript-mark.svg" alt="" aria-hidden="true" width="38" height="28" /><span class="text-gradient">MeowScript</span></a>
@@ -103,6 +106,8 @@ const jsonLd = JSON.stringify([
         <figure id="qrbox" hidden></figure>
       </section>
 
+      <ToolAppCta source="simulator" placement="sim-preview" variant="row" class="sim-app" title="Run this look on your own lights">WLED Max, our app for iOS and Android, shows a live preview of every effect before your lights change. One light gets every feature for free.</ToolAppCta>
+
       <div class="more" id="more">
         <div class="tabs" role="tablist" aria-label={ui.share} hidden>
           <button type="button" role="tab" id="t-pre" aria-controls="p-pre" data-tab="pre">{ui.presetsTitle}</button><button type="button" role="tab" id="t-send" aria-controls="p-send" data-tab="send">{ui.sendTitle}</button><button type="button" role="tab" id="t-emb" aria-controls="p-emb" data-tab="emb">{ui.embedTitle}</button>
@@ -151,12 +156,14 @@ const jsonLd = JSON.stringify([
     </section>
 
     <section class="faq"><h2>{body.faqTitle}</h2><div class="qa">{body.faqs.map((f) => <div><h3>{f.q}</h3><p>{f.a}</p></div>)}</div></section>
+    <ToolAppCta source="simulator" placement="sim-end" class="sim-app-end" title="Play these effects on your own lights">WLED Max is our app for iOS and Android. Pick effects with a live preview, save presets and set schedules from your phone. One light gets every feature for free.</ToolAppCta>
     <div class="info end">
       <section><h2>{body.links.title}</h2><ul class="dots">{body.links.items.map(([h, t]) => <li><a href={l(h)}>{t}</a></li>)}</ul></section>
       <section><h2>{body.credit.title}</h2><p>{body.credit.text} <a href={SOURCE_URL} data-source>{body.credit.link}</a>. <a href={l('/wled/licenses/')}>{body.credit.notice}</a>. <a href="/legal/tools/">{body.credit.terms}</a>. <a href="/legal/safety/">{body.credit.safety}</a>.</p></section>
     </div>
   </main>
   <Footer lang={lang} available={['en']} fallback="/" />
+  <InstallBar lang="en" source="simulator" avoid=".work, .fxtools, .fxl" />
   <script type="application/json" id="simdata" set:html={clientJson} />
   <script>import '../../scripts/sim/app.js';</script>
 </Layout>
@@ -191,8 +198,8 @@ const jsonLd = JSON.stringify([
 
   /* Work area: stage and share on the left, the control panel on the right. On phones the stage sticks
      to the top and the controls follow right under it. */
-  .sim .work { display: grid; gap: 1rem; grid-template-areas: 'stage' 'ctl' 'share' 'more'; }
-  @media (min-width: 960px) { .sim .work { grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto auto 1fr; grid-template-areas: 'stage ctl' 'share ctl' 'more ctl'; gap: 1.25rem 1.5rem; align-items: start; } }
+  .sim .work { display: grid; gap: 1rem; grid-template-areas: 'stage' 'ctl' 'share' 'app' 'more'; }
+  @media (min-width: 960px) { .sim .work { grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto auto auto 1fr; grid-template-areas: 'stage ctl' 'share ctl' 'app ctl' 'more ctl'; gap: 1.25rem 1.5rem; align-items: start; } }
   .sim .stage { grid-area: stage; position: relative; z-index: 20; min-width: 0; }
   @media (max-width: 639px) { .sim .hd { padding: .5rem 0 1.25rem; } .sim .lead { font-size: 1rem; } .sim .flashnote { font-size: .8125rem; padding: .7rem .85rem; } }
   /* Sticky only on screens tall enough for it: the stage (canvas, buttons, padding) stays under about 45 %
@@ -324,6 +331,9 @@ const jsonLd = JSON.stringify([
   .sim #qrbox { margin: .9rem 0 0; } .sim #qrbox svg { width: 184px; height: 184px; background: #fff; border-radius: 14px; display: block; }
 
   /* Presets, your light and embed: tabs once the script runs, plain sections without it */
+  /* WLED Max: a slim strip under Share, and a block after the questions (ToolAppCta). */
+  .sim .sim-app { grid-area: app; min-width: 0; }
+  .sim .sim-app-end { margin-top: 3.5rem; }
   .sim .more { grid-area: more; min-width: 0; margin-top: 1rem; container-type: inline-size; }
   .sim .tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
   .sim .tabs::-webkit-scrollbar { display: none; }
