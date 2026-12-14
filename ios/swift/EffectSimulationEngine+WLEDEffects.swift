@@ -10,7 +10,7 @@
  * Copyright (c) 2013 FastLED, MIT License (see NOTICE).
  *
  * Modifications Copyright (c) 2026 MeowScript LLC, licensed under EUPL-1.2.
- * Modified by MeowScript LLC in 2026, last modified on 2026-10-09.
+ * Modified by MeowScript LLC in 2026, last modified on 2026-12-14.
  */
 
 import SwiftUI
@@ -1817,7 +1817,7 @@ extension EffectSimulationEngine {
             return paletteColorAt(fmod(colorIndex / 255.0, 1.0)).opacity(max(0.05, lum))
         }
         if name.contains("washing") {
-            let nowShifted = UInt32(time * 1000) >> 7
+            let nowShifted = UInt32(truncatingIfNeeded: Int64(time * 1000)) >> 7
             let x = UInt8(truncatingIfNeeded: nowShifted)
             let triSpeed: Double
             if x < 128 {
