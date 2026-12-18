@@ -67,6 +67,7 @@ file differs from it.
 | Web simulator 1.0.4 | `web-simulator-1.0.4` | `web-simulator/` (75 files plus SHA256SUMS); the simulator page links to the simulator guide |
 | Web simulator 1.0.5 | `web-simulator-1.0.5` | `web-simulator/` (75 files plus SHA256SUMS); the flashing light question is asked once per device and remembered for 12 months, nothing changes the effects after Play, and the preview sits in a 3D tile |
 | Web simulator 1.0.6 | `web-simulator-1.0.6` | `web-simulator/` (75 files plus SHA256SUMS); the simulator page shows a WLED Max strip under Share and after the questions |
+| Web simulator 1.0.7 | `web-simulator-1.0.7` | `web-simulator/` (75 files plus SHA256SUMS); plainer English in the simulator text |
 
 This is a separate build from the engine in the apps; the app tags above are unchanged.
 
