@@ -1,4 +1,4 @@
-/*! Derived from WLED v16.0.1 (https://github.com/wled/WLED). Copyright (c) 2016-present Christian Schwinne and individual WLED contributors. Modifications Copyright (c) 2026 MeowScript LLC. Modified 2026-12-11. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.7 */
+/*! Derived from WLED v16.0.1 (https://github.com/wled/WLED). Copyright (c) 2016-present Christian Schwinne and individual WLED contributors. Modifications Copyright (c) 2026 MeowScript LLC. Modified 2026-12-11. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.8 */
 // Loads effects.wasm and plays one segment per instance. No dependency, works in browsers and Node.
 // A new instance is made whenever the effect or the size changes: effects keep state between frames.
 

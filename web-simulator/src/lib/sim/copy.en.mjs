@@ -56,7 +56,7 @@ export const body = {
     { q: 'What is in a share link?', a: 'The effect, palette, colors, sliders and size. No name or other text. It all sits after the # in the link. Browsers do not send that part to a server, so we never see it and nothing is stored.' },
     { q: 'Will my light look exactly like this?', a: 'Close, but not exactly. Your WLED version, LED count, brightness and the type of LED all change it. Try the look on your light before you save it as a preset.' },
     { q: 'Can I use it without the WLED Max app?', a: 'Yes. The simulator works for anyone with a WLED light. Copy the JSON or use the web link.' },
-    { q: 'Is this made by the WLED team?', a: 'No. MeowScript LLC makes it independently. It is not affiliated with or endorsed by the WLED project.' },
+    { q: 'Is this made by the WLED team?', a: 'No. MeowScript LLC makes it independently. It is not affiliated with or endorsed by the official WLED project.' },
   ],
   credit: { title: 'Source code and license', text: 'Based on WLED by Christian Schwinne and contributors. Modified by MeowScript LLC. Licensed under the EUPL 1.2.', link: 'Source code and license', notice: 'License, credits and files', terms: 'Terms of use for the web tools', safety: 'Safety notice' },
   links: { title: 'Related', items: [ ['/guides/wled-effect-simulator/', 'How to use the simulator'], ['/guides/wled-effects-list-live-preview/', 'WLED effects list'], ['/guides/wled-presets-boot-preset/', 'Presets and the boot preset'], ['/guides/wled-2d-matrix-setup/', 'Set up a 2D matrix'], ['/apps/wled-max/', 'WLED Max for iOS and Android'] ] },
