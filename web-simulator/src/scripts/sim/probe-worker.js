@@ -1,4 +1,4 @@
-/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.6 */
+/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.7 */
 // Test runs of looks (player.js probe) away from the page, so a long one never holds up the page.
 // First message: { module, effects } (the compiled effects and their text data). Then { id, st, seconds, seed }
 // for each look (send: true for the test run before a real light, probeSend); the answer is { id, worst }. { id, parse } reads a presets file; the answer is { id, result }.

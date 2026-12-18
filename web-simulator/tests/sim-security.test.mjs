@@ -202,7 +202,7 @@ test('the test run for a real light never runs on the page; no answer means unte
   assert.match(app, /sendJudge = new Judge\(/);
   // an unchecked look is not called flashing, but treated as one
   const c = (await import('../src/lib/sim/copy.en.mjs')).ui;
-  assert.equal(c.untestedNote, 'This look could not be checked here. Treat it as one that can flash.');
+  assert.equal(c.untestedNote, 'This look could not be checked for flashing here. Assume it can flash.');
   assert.match(app, /const note = \(x\) => \(x\.untested \? ui\.untestedNote : x\.flashy \? ui\.flashSend : ''\);/);
 });
 test('one canonical path: slashes and percent encoding, 308 there, 400 on bad encoding, never another site', async () => {

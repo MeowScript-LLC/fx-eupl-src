@@ -1,4 +1,4 @@
-/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.6 */
+/*! Copyright (c) 2026 MeowScript LLC. Licensed under the EUPL-1.2. Source: https://github.com/MeowScript-LLC/fx-eupl-src/tree/web-simulator-1.0.7 */
 // Looks: defaults, share links, WLED JSON, WLED web links, preset files. Pure functions, no DOM.
 // Tests: tests/sim.test.mjs.
 

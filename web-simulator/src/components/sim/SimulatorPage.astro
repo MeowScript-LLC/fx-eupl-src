@@ -106,7 +106,7 @@ const jsonLd = JSON.stringify([
         <figure id="qrbox" hidden></figure>
       </section>
 
-      <ToolAppCta source="simulator" placement="sim-preview" variant="row" class="sim-app" title="Run this look on your own lights">WLED Max, our app for iOS and Android, shows a live preview of every effect before your lights change. One light gets every feature for free.</ToolAppCta>
+      <ToolAppCta source="simulator" placement="sim-preview" variant="row" class="sim-app" title="Run this look on your own lights">WLED Max, our app for iOS and Android, shows a live preview of every effect before your lights change. Every feature is free for one light.</ToolAppCta>
 
       <div class="more" id="more">
         <div class="tabs" role="tablist" aria-label={ui.share} hidden>
@@ -156,7 +156,7 @@ const jsonLd = JSON.stringify([
     </section>
 
     <section class="faq"><h2>{body.faqTitle}</h2><div class="qa">{body.faqs.map((f) => <div><h3>{f.q}</h3><p>{f.a}</p></div>)}</div></section>
-    <ToolAppCta source="simulator" placement="sim-end" class="sim-app-end" title="Play these effects on your own lights">WLED Max is our app for iOS and Android. Pick effects with a live preview, save presets and set schedules from your phone. One light gets every feature for free.</ToolAppCta>
+    <ToolAppCta source="simulator" placement="sim-end" class="sim-app-end" title="Play these effects on your own lights">WLED Max is our app for iOS and Android. Pick effects with a live preview, save presets and set schedules from your phone. Every feature is free for one light.</ToolAppCta>
     <div class="info end">
       <section><h2>{body.links.title}</h2><ul class="dots">{body.links.items.map(([h, t]) => <li><a href={l(h)}>{t}</a></li>)}</ul></section>
       <section><h2>{body.credit.title}</h2><p>{body.credit.text} <a href={SOURCE_URL} data-source>{body.credit.link}</a>. <a href={l('/wled/licenses/')}>{body.credit.notice}</a>. <a href="/legal/tools/">{body.credit.terms}</a>. <a href="/legal/safety/">{body.credit.safety}</a>.</p></section>
