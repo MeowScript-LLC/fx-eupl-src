@@ -47,6 +47,7 @@ place so existing links keep working, but where an `-r2` tag exists, use the `-r
 | Android 1.2.1 | version codes 23, 24 and 25 | `android-1.2.1` | identical to Android 1.2.0 |
 | Android 1.2.2 | version code 26 | `android-1.2.2` | identical to Android 1.2.0 |
 | Android 1.2.3 | version code 28 | `android-1.2.3` | identical to Android 1.2.0 |
+| Android 1.2.4 | version code 30 | `android-1.2.4` | as Android 1.2.0, plus `android/kotlin/JsFx161.kt`; JsSimEffects, NativeEffectPalettes, PaletteColorData and PsWasmPalettes changed |
 
 There was no iOS 1.0.0, Android 1.1.0, Android 1.1.1 or Android 1.1.3 release.
 
