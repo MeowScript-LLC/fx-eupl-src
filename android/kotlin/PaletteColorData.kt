@@ -7,7 +7,7 @@
  * from FastLED (MIT License) and from the cpt-city collection (see NOTICE).
  *
  * Modifications Copyright (c) 2026 MeowScript LLC, licensed under EUPL-1.2.
- * Modified by MeowScript LLC in 2026, last modified on 2026-10-09.
+ * Modified by MeowScript LLC in 2026, last modified on 2026-12-26.
  */
 
 package fx
@@ -21,6 +21,16 @@ object PaletteColorData {
     val stops: Map<Int, List<GradientStop>> by lazy { buildStops() }
 
     fun gradientStops(id: Int): List<GradientStop>? = stops[id]
+
+    private val named: Map<Int, Pair<String, List<GradientStop>>> by lazy {
+        mapOf(
+            71 to ("Traffic Light" to s(0,0,0,0, 85,0,255,0, 170,255,255,0, 255,255,0,0)),
+            // since WLED 16.1
+            72 to ("Fireworks" to s(0,255,40,0, 47,255,80,0, 48,255,100,0, 79,255,160,0, 80,255,200,0, 95,255,255,0,
+                96,120,255,0, 127,0,255,80, 128,0,120,255, 159,0,80,255, 160,120,0,255, 191,180,40,255,
+                192,255,255,255, 255,255,255,180)),
+        )
+    }
 
     fun gradientColors(id: Int): List<Color>? = stops[id]?.map { it.color }
 

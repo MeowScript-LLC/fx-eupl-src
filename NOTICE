@@ -47,6 +47,11 @@ Bob Loeffler, Def3nder, Phillip Burgess, Brandon Butler, Steve Pomeroy,
 Stefan Seegel, softhack007, merkisoft, Preyy and Mazen. The full per-effect credits are kept
 unchanged in shared/engine/src/FX.cpp.
 
+The effects added in WLED 16.1 are by Andras Fekete (bandi13) (Analog Clock 2D),
+Bob Loeffler and Damian Schneider (DedeHai) (Morse Code), and Nick Pisarro, Jr.
+and Damian Schneider (DedeHai) (Xmas Twinkle). Morse Code is adapted from code by
+automaticaddison.com. The Fireworks palette is based on an idea by RussStringham.
+
 
 WLED-MM (MoonModules)
 https://github.com/MoonModules/WLED-MM

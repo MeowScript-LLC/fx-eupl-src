@@ -7,7 +7,7 @@
  * Adapted from code originally licensed under the MIT license.
  *
  * Modifications Copyright (c) 2026 MeowScript LLC, licensed under EUPL-1.2.
- * Modified by MeowScript LLC in 2026, last modified on 2026-11-02.
+ * Modified by MeowScript LLC in 2026, last modified on 2026-12-26.
  */
 
 package fx
@@ -28,7 +28,7 @@ internal interface JsFxBatch {
 }
 
 internal object JsSimEffects {
-    private val batches: Array<JsFxBatch> = arrayOf(JsFx1DB1, JsFx1DB2, JsFx1DB3, JsFx1DB4, JsFx1DB5, JsFx1DB6, JsFx2DB7)
+    private val batches: Array<JsFxBatch> = arrayOf(JsFx1DB1, JsFx1DB2, JsFx1DB3, JsFx1DB4, JsFx1DB5, JsFx1DB6, JsFx2DB7, JsFx161, JsFx161Clock)
 
     private val owner: Array<JsFxBatch?> = arrayOfNulls<JsFxBatch>(256).also { tbl ->
         for (b in batches) for (id in b.ids) if (id in tbl.indices) tbl[id] = b
@@ -39,7 +39,7 @@ internal object JsSimEffects {
     private val JS_2D_ONLY = intArrayOf(
         114, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 139, 146, 149,
         150, 152, 153, 154, 160, 162, 164, 165, 166, 167, 168, 172, 173, 174,
-        175, 176, 177, 178, 180, 181, 182, 183, 186,
+        175, 176, 177, 178, 180, 181, 182, 183, 186, 220,
     )
 
     fun isJs2DOnly(id: Int): Boolean = JS_2D_ONLY.contains(id)

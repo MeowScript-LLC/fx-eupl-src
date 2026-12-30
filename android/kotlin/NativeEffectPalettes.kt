@@ -7,14 +7,14 @@
  * from FastLED (MIT License) and from the cpt-city collection (see NOTICE).
  *
  * Modifications Copyright (c) 2026 MeowScript LLC, licensed under EUPL-1.2.
- * Modified by MeowScript LLC in 2026, last modified on 2026-10-09.
+ * Modified by MeowScript LLC in 2026, last modified on 2026-12-26.
  */
 
 package fx
 
 internal object NativeEffectPalettes {
     const val FIRST_ID = 6
-    const val LAST_ID = 71
+    const val LAST_ID = 72
 
     val TABLE: IntArray = intArrayOf(
         0x9B00D5, 0xBD00B8, 0xDA0092, 0xF3005C, 0xF45500, 0xDC8F00, 0xD5B400, 0xD5D500,
@@ -149,6 +149,9 @@ internal object NativeEffectPalettes {
         0x514843, 0xBE8A36, 0xFBBC29, 0xECD21D, 0x928551, 0x595352, 0x36332F, 0x14130D,
         0x000000, 0x003300, 0x006600, 0x009900, 0x00CC00, 0x00FF00, 0x33FF00, 0x66FF00,
         0x99FF00, 0xCCFF00, 0xFFFF00, 0xFFCC00, 0xFF9900, 0xFF6600, 0xFF3300, 0xFF0000,
+        // 72 Fireworks (WLED 16.1)
+        0xFF2800, 0xFF3C00, 0xFF5000, 0xFF5000, 0xFF6400, 0xFFA000, 0xFFC800, 0xFFFF00,
+        0x78FF00, 0x00FF50, 0x0078FF, 0x0050FF, 0x7800FF, 0xB428FF, 0xFFFFFF, 0xFFFFB4,
     )
 
     fun offsetOf(id: Int): Int = if (id in FIRST_ID..LAST_ID) (id - FIRST_ID) * 16 else -1
